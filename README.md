@@ -15,6 +15,8 @@ Plugin gồm ba phần:
 
 ## Cài đặt trên Windows
 
+Người không chuyên: làm theo [HUONG-DAN.md](HUONG-DAN.md).
+
 1. Cài **Python 3.9 trở lên** từ https://www.python.org/downloads/ (nhớ tích "Add python.exe to PATH").
 2. Chép cả thư mục plugin này vào `%USERPROFILE%\.gemini\config\plugins\xd-core-engines`.
 3. Bấm đúp **`CAI-DAT-WINDOWS.bat`**. Script sẽ cài thư viện Python, cài OCR tiếng Việt (Tesseract), tạo thư mục dữ liệu và chạy kiểm tra.
