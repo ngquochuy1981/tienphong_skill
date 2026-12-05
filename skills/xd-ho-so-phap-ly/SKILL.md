@@ -15,6 +15,8 @@ Mọi căn cứ pháp lý trong skill này lấy qua skill `xd-thu-vien-phap-ly`
 
 **Lập danh mục chuẩn cho công trình (làm một lần, lưu `00-thong-tin\danh-muc-ho-so.md`).**
 
+Lấy `mau\ho-so-phap-ly\khung_ho_so_phap_ly.csv` làm khung đầu mục ban đầu (7 nhóm). Khung này rút từ danh mục của một gói thầu cung cấp, lắp đặt thiết bị, chưa đối chiếu với quy định: giữ thứ tự, thêm hoặc đánh dấu "không áp dụng" theo từng công trình.
+
 1. Tra thư viện danh mục hồ sơ theo quy định (tìm "danh mục hồ sơ hoàn thành công trình", "hồ sơ quản lý chất lượng", "điều kiện khởi công", "điều kiện nghiệm thu"). Chép đúng các đầu mục kèm số hiệu, điều, phụ lục.
 2. Bổ sung yêu cầu riêng theo hợp đồng và theo loại, cấp công trình, nguồn vốn. Có mẫu của Viện trong `mau\ho-so-phap-ly\` thì gộp vào.
 3. Chia nhóm theo giai đoạn: chuẩn bị đầu tư và thiết kế; điều kiện khởi công; quản lý chất lượng trong thi công (vật liệu, thí nghiệm, nghiệm thu công việc – giai đoạn, nhật ký, bản vẽ hoàn công); an toàn – môi trường – phòng cháy; nghiệm thu hoàn thành và bàn giao.

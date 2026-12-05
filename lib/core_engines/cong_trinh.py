@@ -128,6 +128,9 @@ def khoi_tao_du_lieu() -> Path:
     huong_dan = goc / "mau" / "DOC_TRUOC.md"
     if not huong_dan.exists():
         huong_dan.write_text((GOC_PLUGIN / "config" / "huong_dan_mau.md").read_text(encoding="utf-8"), encoding="utf-8")
+    khung = goc / "mau" / "ho-so-phap-ly" / "khung_ho_so_phap_ly.csv"
+    if not khung.exists():
+        khung.write_bytes((GOC_PLUGIN / "data" / "khung_ho_so_phap_ly.csv").read_bytes())
     thu_vien_luat.khoi_tao()
     return goc
 
