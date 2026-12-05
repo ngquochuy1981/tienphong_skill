@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from .duong_dan import thu_muc_du_lieu
+from .cau_hinh import dong_tien_do, ngay_bao_cao_dau, tim_mau
 from .xlsx_goc import TepXlsx
 
 CHUA_CO = "[chưa có – cần bổ sung]"
@@ -55,16 +55,6 @@ def doc_ngay(chuoi: str) -> date:
         except ValueError:
             pass
     raise ValueError(f"Ngày không đúng dạng dd/mm/yyyy: {chuoi}")
-
-
-def _tim_mau(thu_muc_con: str, mau_ten: str, duoi: str) -> Path:
-    goc = thu_muc_du_lieu() / "mau" / thu_muc_con
-    ds = sorted(p for p in goc.glob(f"*{duoi}") if mau_ten.lower() in p.name.lower() and not p.name.startswith("~$"))
-    if not ds:
-        raise FileNotFoundError(f"Không thấy mẫu '{mau_ten}*{duoi}' trong {goc}")
-    if len(ds) > 1:
-        raise ValueError(f"Có nhiều mẫu trong {goc}: {', '.join(p.name for p in ds)} – chỉ để lại một.")
-    return ds[0]
 
 
 def _ty_le(v: Any) -> float | None:
@@ -123,9 +113,9 @@ def tao_phieu(cong_trinh: Path | str, tu_ngay: str, so: str | None = None, ky_tr
     tu = doc_ngay(tu_ngay)
     tu -= timedelta(days=tu.weekday())
     den = tu + timedelta(days=6)
-    danh_muc = _tim_mau("tien-do", "Danh Mục", ".xlsx")
-    mau_word = _tim_mau("bao-cao-dinh-ky", "Báo cáo tuần", ".docx")
-    phu_luc = Path(ky_truoc) if ky_truoc else _tim_mau("bao-cao-dinh-ky", "Phụ lục", ".xlsx")
+    danh_muc = tim_mau("tien-do", "Danh Mục", ".xlsx", cong_trinh)
+    mau_word = tim_mau("bao-cao-dinh-ky", "Báo cáo tuần", ".docx", cong_trinh)
+    phu_luc = Path(ky_truoc) if ky_truoc else tim_mau("bao-cao-dinh-ky", "Phụ lục", ".xlsx", cong_trinh)
     ra = cong_trinh / "01-dau-vao" / f"phieu-tuan_{tu:%Y-%m-%d}.xlsx"
     if ra.exists():
         raise ValueError(f"Phiếu đã có, không ghi đè (tránh mất dữ liệu đã nhập): {ra}")
@@ -161,7 +151,7 @@ def tao_phieu(cong_trinh: Path | str, tu_ngay: str, so: str | None = None, ky_tr
 
     ws = wb.active
     ws.title = "Thong_tin"
-    goi_y = so or so_bao_cao_goi_y(tu, date(2026, 5, 25))
+    goi_y = so or so_bao_cao_goi_y(tu, ngay_bao_cao_dau(cong_trinh) or date(2000, 1, 1))
     bang(ws, ["Khóa", "Nội dung", "Giá trị"], [
         ["tu_ngay", "Từ ngày", tu], ["den_ngay", "Đến ngày", den], ["ngay_ky", "Ngày ký báo cáo", den],
         ["so", "Số báo cáo (kiểm tra lại)", f"{goi_y}/{tu.year}/{ky_hieu}"],
@@ -181,7 +171,7 @@ def tao_phieu(cong_trinh: Path | str, tu_ngay: str, so: str | None = None, ky_tr
 
     x = TepXlsx(phu_luc)
     hang = []
-    for r in list(range(11, 189)) + list(range(194, 199)):
+    for r in dong_tien_do(cong_trinh):
         ten = x.doc(PL02, f"B{r}")
         if not ten:
             continue
@@ -283,7 +273,8 @@ def _lap_word(mau: Path, p: dict[str, Any], ra: Path, thieu: list[str]) -> None:
     o_dau = doc.tables[0].rows[1].cells
     _dat_chu(o_dau[0].paragraphs[0], f"Số: {tt['so']}")
     k = tt["ngay_ky"]
-    _dat_chu(o_dau[-1].paragraphs[0], f"Đà Nẵng, ngày {k.day:02d} tháng {k.month:02d} năm {k.year}")
+    dia_danh = o_dau[-1].text.split(", ngày")[0].strip()   # lấy địa danh từ mẫu
+    _dat_chu(o_dau[-1].paragraphs[0], f"{dia_danh}, ngày {k.day:02d} tháng {k.month:02d} năm {k.year}")
 
     def lay(i: int, bat_dau: str) -> Paragraph:
         if not chu_goc[i].strip().lstrip("- ").startswith(bat_dau):
@@ -425,7 +416,7 @@ def _lap_phu_luc(mau: Path, p: dict[str, Any], ra: Path, thieu: list[str], goc_a
 def lap_bao_cao(phieu: Path | str) -> list[Path]:
     phieu = Path(phieu).resolve()
     p = _doc_phieu(phieu)
-    mau_word = _tim_mau("bao-cao-dinh-ky", "Báo cáo tuần", ".docx")
+    mau_word = tim_mau("bao-cao-dinh-ky", "Báo cáo tuần", ".docx", phieu.parent.parent)
     ky_truoc = Path(str(p["tt"]["phu_luc_ky_truoc"]))
     if not ky_truoc.exists():
         raise FileNotFoundError(f"Không thấy phụ lục kỳ trước: {ky_truoc}")
@@ -454,7 +445,7 @@ def lap_bao_cao(phieu: Path | str) -> list[Path]:
     else:
         ra_nk = _ten_moi(thu_muc / f"{ten}_nhat-ky-tvgs.docx")
         ket_qua.append(xuat_nhat_ky(tep_nk, p["tt"]["tu_ngay"], p["tt"]["den_ngay"], ra_nk, thieu,
-                                    _tim_mau("tien-do", "Danh Mục", ".xlsx")))
+                                    tim_mau("tien-do", "Danh Mục", ".xlsx", phieu.parent.parent)))
     ghi_chu = thu_muc / f"{ten}_can-bo-sung.md"
     ghi_chu.write_text("# Cần bổ sung, kiểm tra trước khi ký\n\n" + "\n".join(f"- {t}" for t in thieu) + "\n",
                        encoding="utf-8")

@@ -40,6 +40,8 @@ tien_do:
   cac_moc_chinh: []            # - {moc: "Xong phần móng", ke_hoach: "dd/mm/yyyy"}
 
 bao_cao:
+  ngay_bao_cao_tuan_dau_tien: ""   # dd/mm/yyyy – để đánh số tuần trong tháng và rà tuần còn thiếu
+  # dong_tien_do_phu_luc: [[11, 188], [194, 198]]   # chỉ sửa khi sheet tiến độ của phụ lục mẫu khác dòng
   ky_bao_cao_dinh_ky: ""       # tuần / tháng / quý – theo hợp đồng TVGS
   noi_nhan: []
   quy_tac_so_van_ban: ""       # ví dụ: "…/BC-TVGS"

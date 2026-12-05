@@ -8,6 +8,8 @@
   },
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
+    "Hôm nay tôi cần làm gì?",
+    "Làm báo cáo tuần vừa rồi",
     "Chuyển toàn bộ file trong thư mục đầu vào của công trình sang Markdown",
     "Lập báo cáo giám sát thi công tháng này từ nhật ký và biên bản nghiệm thu",
     "Quy định về nhật ký thi công hiện nay thế nào? Trích điều khoản",

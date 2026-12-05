@@ -21,6 +21,7 @@ Trên Windows gọi `python -m core_engines …` (nếu báo không có `python`
 | Tạo thư mục công trình | `python -m core_engines congtrinh tao "<tên công trình>"` |
 | Báo cáo tuần (phiếu nhập → .docx + phụ lục .xlsx) | `python -m core_engines tuan phieu "<thư mục công trình>" --tu dd/mm/yyyy` rồi `tuan lap "<phiếu.xlsx>"` |
 | Nhật ký TVGS (Excel nhật ký → Word theo mẫu) | `python -m core_engines nhatky "<thư mục công trình>" --tu dd/mm/yyyy --den dd/mm/yyyy` |
+| Hôm nay cần làm gì, còn thiếu gì | `python -m core_engines homnay` |
 | Xem mẫu báo cáo đang có | `python -m core_engines mau` |
 | Kiểm tra cài đặt | `python -m core_engines kiem-tra` |
 
@@ -52,6 +53,7 @@ TVGS-XayDung\cong-trinh\<ten-cong-trinh>\
 
 | Yêu cầu | Skill |
 |---|---|
+| Câu hỏi, lệnh ngắn về việc hằng ngày | `xd-viec-hang-ngay` |
 | Hỏi quy định, căn cứ pháp lý, tiêu chuẩn; nạp văn bản mới vào thư viện | `xd-thu-vien-phap-ly` |
 | Báo cáo giám sát tuần/tháng/quý/giai đoạn, báo cáo đột xuất, sự cố | `xd-bao-cao-thi-cong` |
 | Nhật ký thi công, nhật ký giám sát | `xd-nhat-ky-cong-trinh` |

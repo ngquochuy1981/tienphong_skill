@@ -86,6 +86,12 @@ python -m core_engines mau                                   :: liệt kê mẫu
 python -m core_engines kiem-tra                              :: kiểm tra cài đặt
 ```
 
+## Dùng hằng ngày không cần nhớ lệnh
+
+Trong Antigravity chỉ cần nói: "Hôm nay tôi cần làm gì?", "Làm báo cáo tuần vừa rồi", "Xuất nhật ký tháng 6".
+
+Công trình có mẫu khác mẫu chung thì đặt vào `<công trình>\00-thong-tin\mau\<loại>\`. Điền `ngay_bao_cao_tuan_dau_tien` trong `thong_tin_cong_trinh.yaml`.
+
 ## Báo cáo tuần
 
 ```bat

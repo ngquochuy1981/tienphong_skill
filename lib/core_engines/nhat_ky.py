@@ -13,7 +13,8 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from .bao_cao_tuan import CHUA_CO, _tim_mau, cong_viec_nghiem_thu, doc_ngay
+from .bao_cao_tuan import CHUA_CO, cong_viec_nghiem_thu, doc_ngay
+from .cau_hinh import tim_mau
 
 # tên cột trong file Excel nhật ký -> khóa
 COT = {
@@ -91,7 +92,7 @@ def xuat_nhat_ky(tep_excel: Path | str, tu: date, den: date, ra: Path, thieu: li
         if n not in have:
             thieu.append(f"Nhật ký: chưa có dòng cho ngày {n:%d/%m/%Y}")
 
-    doc = Document(str(_tim_mau("nhat-ky", "Nhật ký", ".docx")))
+    doc = Document(str(tim_mau("nhat-ky", "Nhật ký", ".docx", ra.parent.parent)))
     than = doc.element.body
     khung = than.find(qn("w:tbl"))
     ngan = khung.getnext()
@@ -263,7 +264,7 @@ def lenh_xuat(cong_trinh: str, tu: str, den: str, nhat_ky: str | None = None,
     tu_n, den_n = doc_ngay(tu), doc_ngay(den)
     tep = Path(nhat_ky) if nhat_ky else tim_file_nhat_ky(ct)
     try:
-        danh_muc: Path | None = _tim_mau("tien-do", "Danh Mục", ".xlsx")
+        danh_muc: Path | None = tim_mau("tien-do", "Danh Mục", ".xlsx", ct)
     except (FileNotFoundError, ValueError):
         danh_muc = None
     thieu: list[str] = []

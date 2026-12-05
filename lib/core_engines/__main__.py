@@ -193,6 +193,12 @@ def _lenh_nhatky(a: argparse.Namespace) -> None:
         print(f"Đã tạo: {tep}")
 
 
+def _lenh_homnay(a: argparse.Namespace) -> None:
+    from .hom_nay import ra_soat
+
+    print(ra_soat(a.cong_trinh, a.ngay))
+
+
 def _lenh_kiem_tra(a: argparse.Namespace) -> None:
     import importlib
 
@@ -311,12 +317,20 @@ def main() -> None:
     s.add_argument("--vsmt", choices=["Tốt", "Trung bình", "Xấu"], help="đánh dấu VSMT cho các ngày Excel để trống")
     s.set_defaults(ham=_lenh_nhatky)
 
+    s = sub.add_parser("homnay", help="Việc còn thiếu: nhật ký, báo cáo tuần, lịch nghiệm thu 3 ngày tới")
+    s.add_argument("cong_trinh", nargs="?", help="thư mục công trình (bỏ trống = tất cả)")
+    s.add_argument("--ngay", help="xem như hôm nay là ngày dd/mm/yyyy")
+    s.set_defaults(ham=_lenh_homnay)
+
     s = sub.add_parser("kiem-tra", help="Kiểm tra cài đặt và tạo thư mục dữ liệu")
     s.set_defaults(ham=_lenh_kiem_tra)
 
     a = p.parse_args()
     try:
         a.ham(a)
+    except PermissionError as exc:
+        sys.exit(f"[LỖI] Không ghi/đọc được file {exc.filename}. Thường do file đang mở trong Word/Excel: "
+                 "đóng file rồi chạy lại.")
     except (FileNotFoundError, ValueError, RuntimeError) as exc:
         sys.exit(f"[LỖI] {exc}")
 
