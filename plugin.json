@@ -1,0 +1,17 @@
+{
+  "name": "xd-core-engines",
+  "displayName": "XD Core Engines – Tư vấn giám sát xây dựng",
+  "version": "3.0.0",
+  "description": "Bộ công cụ cho kỹ sư tư vấn giám sát xây dựng trên Antigravity: chuyển PDF, Word, Excel, ảnh chụp sang Markdown; tra cứu thư viện luật – nghị định – thông tư – tiêu chuẩn xây dựng có trích điều khoản; lập báo cáo giám sát thi công, tiến độ, nhật ký, an toàn lao động, hồ sơ pháp lý và xuất ra Word, PDF, Excel.",
+  "author": {
+    "name": "Nguyễn Tiên Phong"
+  },
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Chuyển toàn bộ file trong thư mục đầu vào của công trình sang Markdown",
+    "Lập báo cáo giám sát thi công tháng này từ nhật ký và biên bản nghiệm thu",
+    "Quy định về nhật ký thi công hiện nay thế nào? Trích điều khoản",
+    "Rà soát thư viện pháp lý xem còn thiếu văn bản nào",
+    "Xem các ảnh hiện trường này và lập biên bản kiểm tra an toàn lao động"
+  ]
+}

@@ -1,0 +1,45 @@
+# Phiếu thông tin công trình. AI đọc file này trước khi lập bất kỳ báo cáo nào.
+# Ô để trống = chưa có thông tin: AI phải hỏi lại hoặc để "[chưa có]" trong báo cáo, không tự điền.
+
+cong_trinh:
+  ten: "{{ten_cong_trinh}}"
+  hang_muc: ""
+  dia_diem: ""
+  loai_cong_trinh: ""          # dân dụng / công nghiệp / hạ tầng kỹ thuật…
+  cap_cong_trinh: ""
+  nguon_von: ""                # đầu tư công / vốn nhà nước ngoài đầu tư công / vốn khác
+  quy_mo: ""                   # số tầng, diện tích sàn, kết cấu chính…
+
+phap_ly_ap_dung:
+  ngay_khoi_cong: ""
+  # Từ 01/7/2026 Luật Xây dựng 2025 và các nghị định mới có hiệu lực.
+  # Ghi rõ công trình/hợp đồng thuộc diện nào để AI viện dẫn đúng văn bản.
+  dien_ap_dung: ""             # "quy định mới (sau 01/7/2026)" hoặc "chuyển tiếp" kèm căn cứ
+  giay_phep_xay_dung: ""
+  quyet_dinh_phe_duyet_du_an: ""
+  quyet_dinh_phe_duyet_thiet_ke: ""
+  tieu_chuan_ap_dung_duoc_duyet: []   # danh mục tiêu chuẩn chủ đầu tư đã chấp thuận cho công trình
+
+cac_ben:
+  chu_dau_tu: {ten: "", dai_dien: "", chuc_vu: ""}
+  ban_qlda: {ten: "", dai_dien: "", chuc_vu: ""}
+  tu_van_thiet_ke: {ten: "", dai_dien: "", chuc_vu: ""}
+  nha_thau_thi_cong: {ten: "", chi_huy_truong: "", can_bo_ky_thuat: "", can_bo_an_toan: ""}
+  tu_van_giam_sat:
+    ten: "{{don_vi_tvgs}}"
+    giam_sat_truong: ""
+    giam_sat_vien: ["{{can_bo_tvgs}}"]
+
+hop_dong:
+  hop_dong_thi_cong: {so: "", ngay_ky: "", gia_tri: "", thoi_gian_thuc_hien: ""}
+  hop_dong_tvgs: {so: "", ngay_ky: "", pham_vi: ""}
+
+tien_do:
+  ngay_bat_dau_hop_dong: ""
+  ngay_hoan_thanh_hop_dong: ""
+  cac_moc_chinh: []            # - {moc: "Xong phần móng", ke_hoach: "dd/mm/yyyy"}
+
+bao_cao:
+  ky_bao_cao_dinh_ky: ""       # tuần / tháng / quý – theo hợp đồng TVGS
+  noi_nhan: []
+  quy_tac_so_van_ban: ""       # ví dụ: "…/BC-TVGS"

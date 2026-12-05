@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.DS_Store
+*.tmp
+.idea/
+.vscode/
+tessdata/
+Form_mau/
+Du_lieu_thu/
+
+# Thành phần bản quyền Anthropic (xem LICENSE.txt tại chỗ): chỉ giữ trên máy, không phân phối
+lib/core_engines/Skill_DOCX/scripts/
+lib/core_engines/Skill_DOCX/LICENSE.txt
+lib/core_engines/Skill_PDF/scripts/
+lib/core_engines/Skill_PDF/forms.md
+lib/core_engines/Skill_PDF/reference.md
+lib/core_engines/Skill_PDF/LICENSE.txt

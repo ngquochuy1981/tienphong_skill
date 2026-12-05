@@ -1,0 +1,179 @@
+"""Chuyển đổi nhờ bộ Office cài trên máy: Word/Excel (Windows) hoặc LibreOffice.
+
+- office_to_pdf: .docx/.doc/.xlsx/.xls/.pptx -> .pdf
+- doi_dinh_dang_cu: .doc -> .docx, .xls -> .xlsx (để các engine đọc được)
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+_WORD = {".docx", ".doc", ".rtf"}
+_EXCEL = {".xlsx", ".xls", ".xlsm"}
+_PPT = {".pptx", ".ppt"}
+
+
+def tim_soffice() -> str | None:
+    co_san = shutil.which("soffice")
+    if co_san:
+        return co_san
+    ung_vien = [
+        r"C:\Program Files\LibreOffice\program\soffice.exe",
+        r"C:\Program Files (x86)\LibreOffice\program\soffice.exe",
+        "/Applications/LibreOffice.app/Contents/MacOS/soffice",
+        "/usr/bin/soffice",
+    ]
+    return next((p for p in ung_vien if os.path.exists(p)), None)
+
+
+def _com(ten_ung_dung: str):
+    """Mở ứng dụng Office qua COM (chỉ Windows, cần pywin32). Trả về None nếu không được."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import pythoncom
+        import win32com.client
+
+        pythoncom.CoInitialize()
+        app = win32com.client.DispatchEx(ten_ung_dung)
+        try:
+            app.Visible = False
+        except Exception:
+            pass
+        return app
+    except Exception:
+        return None
+
+
+def _word_luu(nguon: Path, dich: Path, dinh_dang: int) -> bool:
+    word = _com("Word.Application")
+    if word is None:
+        return False
+    try:
+        word.DisplayAlerts = 0
+        doc = word.Documents.Open(str(nguon), ReadOnly=True, AddToRecentFiles=False)
+        try:
+            doc.SaveAs2(str(dich), FileFormat=dinh_dang)
+        finally:
+            doc.Close(False)
+        return dich.exists()
+    except Exception:
+        return False
+    finally:
+        try:
+            word.Quit()
+        except Exception:
+            pass
+
+
+def _excel_luu(nguon: Path, dich: Path, pdf: bool) -> bool:
+    excel = _com("Excel.Application")
+    if excel is None:
+        return False
+    try:
+        excel.DisplayAlerts = False
+        wb = excel.Workbooks.Open(str(nguon), ReadOnly=True)
+        try:
+            if pdf:
+                wb.ExportAsFixedFormat(0, str(dich))
+            else:
+                wb.SaveAs(str(dich), FileFormat=51)
+        finally:
+            wb.Close(False)
+        return dich.exists()
+    except Exception:
+        return False
+    finally:
+        try:
+            excel.Quit()
+        except Exception:
+            pass
+
+
+def _ppt_pdf(nguon: Path, dich: Path) -> bool:
+    ppt = _com("PowerPoint.Application")
+    if ppt is None:
+        return False
+    try:
+        bai = ppt.Presentations.Open(str(nguon), ReadOnly=True, WithWindow=False)
+        try:
+            bai.SaveAs(str(dich), 32)
+        finally:
+            bai.Close()
+        return dich.exists()
+    except Exception:
+        return False
+    finally:
+        try:
+            ppt.Quit()
+        except Exception:
+            pass
+
+
+def _soffice_chuyen(nguon: Path, dich: Path, kieu: str) -> bool:
+    soffice = tim_soffice()
+    if not soffice:
+        return False
+    with tempfile.TemporaryDirectory() as tam:
+        try:
+            subprocess.run(
+                [soffice, "--headless", "--convert-to", kieu, "--outdir", tam, str(nguon)],
+                check=True, capture_output=True, timeout=180,
+            )
+        except Exception:
+            return False
+        ket_qua = Path(tam) / f"{nguon.stem}.{kieu.split(':')[0]}"
+        if not ket_qua.exists():
+            return False
+        dich.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(ket_qua), str(dich))
+    return True
+
+
+def office_to_pdf(nguon: Path | str, dich: Path | str | None = None) -> Path | None:
+    """Xuất file Office sang PDF giữ đúng trình bày. Trả về None nếu máy không có Office/LibreOffice."""
+    nguon = Path(nguon).resolve()
+    dich = Path(dich).resolve() if dich else nguon.with_suffix(".pdf")
+    dich.parent.mkdir(parents=True, exist_ok=True)
+    duoi = nguon.suffix.lower()
+    ok = False
+    if duoi in _WORD:
+        ok = _word_luu(nguon, dich, 17)
+    elif duoi in _EXCEL:
+        ok = _excel_luu(nguon, dich, pdf=True)
+    elif duoi in _PPT:
+        ok = _ppt_pdf(nguon, dich)
+    else:
+        raise ValueError(f"Không xuất PDF được từ định dạng {duoi}")
+    if not ok:
+        ok = _soffice_chuyen(nguon, dich, "pdf")
+    return dich if ok else None
+
+
+def doi_dinh_dang_cu(nguon: Path | str, thu_muc_tam: Path | str) -> Path:
+    """Chuyển .doc -> .docx hoặc .xls -> .xlsx vào thư mục tạm, trả về đường dẫn file mới."""
+    nguon = Path(nguon).resolve()
+    duoi = nguon.suffix.lower()
+    moi = {".doc": ".docx", ".rtf": ".docx", ".xls": ".xlsx", ".ppt": ".pptx"}.get(duoi)
+    if moi is None:
+        raise ValueError(f"Không cần chuyển định dạng {duoi}")
+    dich = Path(thu_muc_tam).resolve() / (nguon.stem + moi)
+    dich.parent.mkdir(parents=True, exist_ok=True)
+    ok = False
+    if duoi in (".doc", ".rtf"):
+        ok = _word_luu(nguon, dich, 16)
+    elif duoi == ".xls":
+        ok = _excel_luu(nguon, dich, pdf=False)
+    if not ok:
+        ok = _soffice_chuyen(nguon, dich, moi.lstrip("."))
+    if not ok:
+        raise RuntimeError(
+            f"Không đọc được file đời cũ {nguon.name}: máy cần có Microsoft Office hoặc LibreOffice. "
+            f"Cách khác: mở file và lưu lại thành {moi}."
+        )
+    return dich

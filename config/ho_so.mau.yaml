@@ -1,0 +1,21 @@
+# Hồ sơ người dùng. Bản đang dùng nằm tại <thư mục dữ liệu>/ho_so.yaml (mặc định ~/TVGS-XayDung/ho_so.yaml).
+# AI đọc file này để điền tên, chức danh, đơn vị vào báo cáo. Ô nào để trống thì AI phải hỏi, không tự bịa.
+
+nguoi_dung:
+  ho_ten: "Nguyễn Tiên Phong"
+  trinh_do: "Kỹ sư xây dựng dân dụng"
+  chuc_danh: "Tư vấn giám sát"
+  don_vi: "Viện Khoa học Công nghệ Xây dựng – Phân viện miền Trung"
+  dia_chi_don_vi: ""
+  chung_chi_hanh_nghe:        # ghi đúng theo chứng chỉ đang còn hạn
+    so: ""
+    linh_vuc: ""
+    hang: ""
+    ngay_het_han: ""
+  dien_thoai: ""
+  email: ""
+
+trinh_bay:
+  font: "Times New Roman"
+  co_chu: 13
+  dia_danh: "Đà Nẵng"         # dùng cho dòng "…, ngày … tháng … năm …"
