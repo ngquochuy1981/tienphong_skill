@@ -19,30 +19,26 @@ Cách dùng chính: **anh nói bằng tiếng Việt, AI làm**. Trong tài li�
 
 Cài xong thì khởi động lại máy.
 
-### Bước 2. Xin quyền tải công cụ
-
-Công cụ để ở chế độ riêng tư. Anh tạo tài khoản tại https://github.com, gửi tên tài khoản cho người quản lý công cụ, rồi mở email và bấm **chấp nhận lời mời**.
-
-### Bước 3. Tải công cụ về
+### Bước 2. Tải công cụ về
 
 Mở Antigravity, dán câu sau:
 
 ```
 Tải repo https://github.com/ngquochuy1981/tienphong_skill về thư mục
 %USERPROFILE%\.gemini\config\plugins\xd-core-engines bằng git clone.
-Nếu cần đăng nhập GitHub thì hướng dẫn tôi từng bước. Làm xong báo lại.
+Làm xong báo lại.
 ```
 
 Khi Antigravity hỏi có cho phép chạy lệnh không, anh đọc qua rồi đồng ý.
 
-### Bước 4. Cài đặt công cụ
+### Bước 3. Cài đặt công cụ
 
 1. Mở File Explorer, dán `%USERPROFILE%\.gemini\config\plugins\xd-core-engines` vào thanh địa chỉ, nhấn Enter.
 2. Bấm đúp file **CAI-DAT-WINDOWS.bat**. Nếu Windows cảnh báo, chọn "More info" rồi "Run anyway". Nếu hỏi quyền quản trị, chọn Yes.
 3. Chờ đến khi hiện chữ "Xong".
 4. Tắt hẳn Antigravity rồi mở lại.
 
-### Bước 5. Kiểm tra
+### Bước 4. Kiểm tra
 
 ```
 Kiểm tra công cụ xd-core-engines đã cài đúng chưa (chạy lệnh kiem-tra).
@@ -147,7 +143,7 @@ Sau đó khởi động lại Antigravity. Nếu AI báo thiếu thư viện, b�
 
 ### 4.2. Tự sửa công cụ khi công việc thay đổi
 
-Mở Antigravity, chọn **Open Folder** đến thư mục công cụ (đường dẫn ở Bước 4, Phần 1). Dán câu sau và điền phần trong dấu < >:
+Mở Antigravity, chọn **Open Folder** đến thư mục công cụ (đường dẫn ở Bước 3, Phần 1). Dán câu sau và điền phần trong dấu < >:
 
 ```
 Tôi không biết lập trình. Tôi muốn công cụ làm thêm/khác: <mô tả việc, đưa file mẫu>.
@@ -178,12 +174,14 @@ lời thường, rồi đưa công cụ về bản lúc còn chạy tốt. Hỏi
 
 ### 4.4. Gửi cải tiến cho người quản lý
 
+Công cụ ai cũng xem được trên mạng, nên **không bao giờ đưa dữ liệu công trình, file mẫu của dự án hay thông tin cá nhân lên đó**.
+
+Muốn gửi cải tiến, anh tạo tài khoản https://github.com, nhờ người quản lý cấp quyền, rồi nói:
+
 ```
 Đẩy các thay đổi lên một nhánh mới trên GitHub (không đẩy vào main), kiểm tra
 không có dữ liệu công trình, rồi viết tóm tắt ngắn để tôi gửi người quản lý.
 ```
-
-Cần được cấp quyền ghi vào repo.
 
 ---
 

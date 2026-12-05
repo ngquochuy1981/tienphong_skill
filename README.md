@@ -13,18 +13,30 @@ Plugin gồm ba phần:
 2. **Thư viện pháp lý xây dựng**: danh mục luật, nghị định, thông tư, QCVN, TCVN; công cụ nạp file, rà soát văn bản còn thiếu và tìm điều khoản theo từ khóa.
 3. **Các skill nghiệp vụ**: báo cáo giám sát thi công, nhật ký công trình, tiến độ, an toàn lao động, hồ sơ pháp lý.
 
-## Cài đặt trên Windows
+## Bắt đầu
 
-Người không chuyên: làm theo [HUONG-DAN.md](HUONG-DAN.md).
+**Người không chuyên: làm theo [HUONG-DAN.md](HUONG-DAN.md)** (cài đặt, dùng hằng ngày, nâng cấp bằng cách nói với AI).
 
-1. Cài **Python 3.9 trở lên** từ https://www.python.org/downloads/ (nhớ tích "Add python.exe to PATH").
-2. Chép cả thư mục plugin này vào `%USERPROFILE%\.gemini\config\plugins\xd-core-engines`.
-3. Bấm đúp **`CAI-DAT-WINDOWS.bat`**. Script sẽ cài thư viện Python, cài OCR tiếng Việt (Tesseract), tạo thư mục dữ liệu và chạy kiểm tra.
-4. Khởi động lại Antigravity.
+Cài nhanh trên Windows:
 
-Kiểm tra lại bất cứ lúc nào: `python -m core_engines kiem-tra`
+1. Cài **Python 3.9+** (tích "Add python.exe to PATH") và **Git**.
+2. `git clone https://github.com/ngquochuy1981/tienphong_skill.git "%USERPROFILE%\.gemini\config\plugins\xd-core-engines"`
+3. Bấm đúp **`CAI-DAT-WINDOWS.bat`**, rồi khởi động lại Antigravity.
 
-Nên có Microsoft Word trên máy để xuất PDF giống hệt bản Word. Không có Word thì công cụ vẫn tự dựng được PDF, bố cục đơn giản hơn.
+Kiểm tra lại bất cứ lúc nào: `python -m core_engines kiem-tra`. Nên có Microsoft Word để xuất PDF giống bản Word.
+
+## Dùng hằng ngày
+
+Nói với AI bằng tiếng Việt thông thường:
+
+- "Hôm nay tôi cần làm gì?"
+- "Làm báo cáo tuần vừa rồi."
+- "Xuất nhật ký tháng 6."
+- "Ngày mai nghiệm thu những gì?"
+- "Rà soát hồ sơ pháp lý của công trình, còn thiếu gì?"
+- "Quy định về nhật ký thi công thế nào? Trích điều khoản."
+
+AI chỉ viện dẫn điều khoản có trong thư viện; không tự điền số liệu, kết quả nghiệm thu, đánh giá. Số liệu đọc từ bản scan và ảnh cần được kiểm lại trước khi ký.
 
 ## Thư mục dữ liệu
 
@@ -56,19 +68,6 @@ TVGS-XayDung\
 
 **Về danh mục văn bản:** danh mục ban đầu là gợi ý, lập tháng 12/2026 từ thông tin công bố và chưa đối chiếu Công báo. Từ 01/7/2026, Luật Xây dựng số 135/2025/QH15 cùng loạt nghị định, thông tư mới thay cho các văn bản cũ (Luật 50/2014/QH13, Nghị định 06/2021/NĐ-CP…). Khi tải từng văn bản, hãy xác nhận số hiệu, ngày hiệu lực và ghi ngày đối chiếu vào cột `da_doi_chieu`.
 
-## Cách dùng hằng ngày
-
-Nói với AI trong Antigravity bằng tiếng Việt thông thường, ví dụ:
-
-- "Chuyển các file trong đầu vào của công trình Nhà A1 sang Markdown."
-- "Lập báo cáo giám sát tháng 11 cho công trình Nhà A1 theo mẫu của Viện."
-- "Ghi nhật ký giám sát hôm nay: trời nắng, nhà thầu đổ bê tông sàn tầng 3…"
-- "So sánh tiến độ thực tế đến 30/11 với tiến độ được duyệt, xuất bảng Excel."
-- "Xem 12 ảnh trong thư mục anh-2026-12-04 và lập biên bản kiểm tra an toàn."
-- "Nhà thầu hỏi về điều kiện nghiệm thu giai đoạn, soạn văn bản trả lời có trích điều khoản."
-
-AI chỉ viện dẫn điều khoản có trong thư viện; văn bản nào chưa có, AI sẽ báo để tải thêm. Số liệu đọc từ bản scan và ảnh chụp cần được kiểm lại trước khi ký.
-
 ## Dòng lệnh
 
 ```bat
@@ -85,14 +84,17 @@ python -m core_engines luat tim "<từ khóa>"                  :: tìm điều 
 python -m core_engines luat dieu "<số hiệu>" <điều>          :: nguyên văn một điều
 python -m core_engines congtrinh tao "<tên công trình>"      :: tạo thư mục công trình
 python -m core_engines mau                                   :: liệt kê mẫu báo cáo
+python -m core_engines homnay                                :: việc còn thiếu, lịch nghiệm thu 3 ngày tới
+python -m core_engines tuan phieu | lap                      :: báo cáo tuần (xem dưới)
+python -m core_engines nhatky "<công trình>" --tu … --den …  :: nhật ký TVGS
 python -m core_engines kiem-tra                              :: kiểm tra cài đặt
 ```
 
-## Dùng hằng ngày không cần nhớ lệnh
+## Mẫu và cấu hình theo công trình
 
-Trong Antigravity chỉ cần nói: "Hôm nay tôi cần làm gì?", "Làm báo cáo tuần vừa rồi", "Xuất nhật ký tháng 6".
+Mẫu chung đặt ở `TVGS-XayDung\mau\<loại>\`. Công trình dùng mẫu khác thì đặt vào `<công trình>\00-thong-tin\mau\<loại>\`. Điền `ngay_bao_cao_tuan_dau_tien` trong `thong_tin_cong_trinh.yaml`.
 
-Công trình có mẫu khác mẫu chung thì đặt vào `<công trình>\00-thong-tin\mau\<loại>\`. Điền `ngay_bao_cao_tuan_dau_tien` trong `thong_tin_cong_trinh.yaml`.
+Hồ sơ pháp lý: khung đầu mục dùng chung được chép vào `mau\ho-so-phap-ly\khung_ho_so_phap_ly.csv`. Khung này chưa đối chiếu với quy định, cần chỉnh theo từng công trình.
 
 ## Báo cáo tuần
 
@@ -112,16 +114,23 @@ python -m core_engines nhatky "<thư mục công trình>" --tu 01/06/2026 --den 
 
 Lấy từng dòng của file Excel nhật ký (trong `01-dau-vao\`, tên có chữ "Nhật ký") in ra Word theo mẫu trong `mau\nhat-ky\`, mỗi ngày một trang. Ô ATLĐ/VSMT lấy từ cột `ATLĐ`, `VSMT` của file Excel nếu có, không có thì để trống. Ngày nhiều nội dung được sang trang thứ hai; ngày ước tính dài quá 2 trang thì tự giảm cỡ chữ và báo lại.
 
+## Phạm vi và lưu ý
+
+- Chưa kiểm thử đầy đủ trên Windows và trong Antigravity.
+- Lệnh báo cáo tuần bám bố cục mẫu của dự án đầu tiên; mẫu bố cục khác phải sửa mã.
+- Repo công khai: **không đưa dữ liệu công trình, file mẫu, thông tin cá nhân vào repo.**
+- Không kèm một số script PDF/Word của bên thứ ba do giấy phép không cho phân phối; các lệnh ở trên không dùng đến chúng.
+
 ## Cấu trúc plugin
 
 ```
 lib\core_engines\      mã nguồn Python (engine Word, Excel, PDF, PowerPoint, ảnh; OCR; xuất bản; thư viện luật)
 skills\                xd-docx, xd-excel, xd-pdf, xd-pptx, xd-hinh-anh, xd-thu-vien-phap-ly,
                        xd-bao-cao-thi-cong, xd-nhat-ky-cong-trinh, xd-tien-do, xd-an-toan-lao-dong,
-                       xd-ho-so-phap-ly, humanizer
+                       xd-ho-so-phap-ly, xd-viec-hang-ngay, humanizer
 rules\AGENTS.md        quy tắc AI phải tuân theo
 config\                bản mẫu hồ sơ người dùng, phiếu thông tin công trình
-data\                  danh mục văn bản pháp luật gợi ý
+data\                  danh mục văn bản pháp luật gợi ý, khung hồ sơ pháp lý
 scripts\cai_dat.py     script cài đặt
 ```
 
