@@ -47,5 +47,5 @@ python -m core_engines duyet-anh "<thư mục ảnh>" "<file_excel_mẫu>"
 python -m core_engines anh-bao-cao "<thư mục ảnh>" "<file_excel_mẫu>" [--nhan "<nhan.json>"] [--nhom "<từ khóa>"] [--toi-da 8]
 ```
 
-- `duyet-anh`: quét nhanh toàn bộ thư mục ảnh (không chạy Tesseract OCR), lưu chỉ mục vào bộ nhớ đệm (`TVGS-XayDung\cache\`) và xuất trang HTML duyệt/sửa chú thích ảnh (`_DuyetAnh.html`).
-- `anh-bao-cao`: luôn xuất file `.html` trung gian trước, sau đó chép file Excel mẫu sang bản `_V1`, `_V2`… ngay bên cạnh, dán ảnh full ô (`TwoCellAnchor`) vào sheet `PL05_Hình ảnh` và tự động dọn các phiên bản cũ hơn (chỉ giữ bản gốc và 2 phiên bản `_V*` cuối).
+- `duyet-anh`: quét nhanh toàn bộ thư mục ảnh (không chạy Tesseract OCR), lưu chỉ mục vào bộ nhớ đệm (`TVGS-XayDung\cache\`) và xuất trang HTML duyệt/sửa chú thích ảnh (`_DuyetAnh.html`), kèm danh sách chọn nhanh từ `PL02` và kho chú thích dùng chung (`kho_chu_thich.json`).
+- `anh-bao-cao`: luôn xuất file `.html` trung gian trước, sau đó chép file Excel mẫu sang bản `_V1`, `_V2`… ngay bên cạnh, dán ảnh full ô (`TwoCellAnchor`) vào sheet `PL05_Hình ảnh`, ghi nhận MD5 ảnh đã dùng (`anh_da_dung.json`) để không trùng lặp giữa các kỳ báo cáo, cập nhật chú thích mới vào `kho_chu_thich.json`, và tự động dọn các phiên bản cũ hơn (chỉ giữ bản gốc và 2 phiên bản `_V*` cuối).

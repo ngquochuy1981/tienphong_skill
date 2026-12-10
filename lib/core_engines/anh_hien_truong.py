@@ -30,6 +30,138 @@ def _tep_bo_nho(thu_muc_anh: Path) -> Path:
     return thu_muc_cache / f"chi_muc_anh_{ma}.json"
 
 
+def _tep_anh_da_dung() -> Path:
+    thu_muc_cache = thu_muc_du_lieu() / "cache"
+    thu_muc_cache.mkdir(parents=True, exist_ok=True)
+    return thu_muc_cache / "anh_da_dung.json"
+
+
+def _tep_kho_chu_thich() -> Path:
+    thu_muc_cache = thu_muc_du_lieu() / "cache"
+    thu_muc_cache.mkdir(parents=True, exist_ok=True)
+    return thu_muc_cache / "kho_chu_thich.json"
+
+
+def _md5_anh(duong_dan: Path | str) -> str:
+    p = Path(duong_dan)
+    if not p.is_file():
+        return ""
+    h = hashlib.md5()
+    with p.open("rb") as f:
+        while chunk := f.read(65536):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _ten_ky_bao_cao(tep_mau: Path | str) -> str:
+    return re.sub(r"_V\d+$", "", Path(tep_mau).stem, flags=re.I).strip()
+
+
+def doc_anh_da_dung() -> dict[str, dict[str, Any]]:
+    tep = _tep_anh_da_dung()
+    if not tep.exists():
+        return {}
+    try:
+        data = json.loads(tep.read_text(encoding="utf-8"))
+        return data.get("anh", {}) if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def anh_da_dung_o_ky_khac(
+    anh_info: dict[str, Any],
+    ky_hien_tai: str | None,
+    kho_da_dung: dict[str, dict[str, Any]] | None = None,
+) -> list[str]:
+    if kho_da_dung is None:
+        kho_da_dung = doc_anh_da_dung()
+    md5 = anh_info.get("md5") or _md5_anh(anh_info.get("duong_dan", ""))
+    if not md5 or md5 not in kho_da_dung:
+        return []
+    anh_info["md5"] = md5
+    cac_ky = kho_da_dung[md5].get("ky_bao_cao", [])
+    if not ky_hien_tai:
+        return list(cac_ky)
+    return [k for k in cac_ky if k != ky_hien_tai]
+
+
+def ghi_nhan_anh_da_dung(ds_anh_chon: list[dict[str, Any]], tep_mau: Path | str) -> Path:
+    tep = _tep_anh_da_dung()
+    kho = doc_anh_da_dung()
+    ky = _ten_ky_bao_cao(tep_mau)
+    luc = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+    for a in ds_anh_chon:
+        md5 = a.get("md5") or _md5_anh(a.get("duong_dan", ""))
+        if not md5:
+            continue
+        a["md5"] = md5
+        muc = kho.setdefault(md5, {"ten_file": a.get("ten_file", ""), "ky_bao_cao": [], "lan_cuoi": luc})
+        if ky not in muc["ky_bao_cao"]:
+            muc["ky_bao_cao"].append(ky)
+        muc["ten_file"] = a.get("ten_file", muc.get("ten_file", ""))
+        muc["lan_cuoi"] = luc
+    payload = {"cap_nhat_luc": luc, "tong_anh_da_dung": len(kho), "anh": kho}
+    tep.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return tep
+
+
+def doc_kho_chu_thich() -> list[dict[str, Any]]:
+    tep = _tep_kho_chu_thich()
+    if not tep.exists():
+        return []
+    try:
+        data = json.loads(tep.read_text(encoding="utf-8"))
+        return data.get("chu_thich", []) if isinstance(data, dict) else []
+    except Exception:
+        return []
+
+
+def cap_nhat_kho_chu_thich(
+    ds_anh: list[dict[str, Any]],
+    ds_cong_viec: list[dict[str, Any]] | None = None,
+) -> int:
+    """Lưu các chú thích (kể cả chú thích ngoài PL02) vào kho dùng chung cho mọi công trình."""
+    tep = _tep_kho_chu_thich()
+    hien_co = doc_kho_chu_thich()
+    theo_key = {_chuan_hoa_text(x.get("noi_dung", "")): x for x in hien_co if x.get("noi_dung")}
+    pl02_set = {_chuan_hoa_text(c.get("ten", "")) for c in (ds_cong_viec or []) if c.get("ten")}
+
+    so_moi = 0
+    luc = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+    for a in ds_anh:
+        ct = (a.get("chu_thich") or "").strip()
+        if not ct or ct == "Thi công công trình tại hiện trường":
+            continue
+        key = _chuan_hoa_text(ct)
+        if not key:
+            continue
+        nguon = "pl02" if key in pl02_set else "ngoai_pl02"
+        thu_muc = a.get("thu_muc_con", ".")
+        if key not in theo_key:
+            theo_key[key] = {
+                "noi_dung": ct,
+                "nguon": nguon,
+                "thu_muc_mau": [thu_muc] if thu_muc else [],
+                "so_lan_dung": 1,
+                "cap_nhat_luc": luc,
+            }
+            so_moi += 1
+        else:
+            muc = theo_key[key]
+            muc["noi_dung"] = ct
+            if nguon == "ngoai_pl02" and muc.get("nguon") != "pl02":
+                muc["nguon"] = "ngoai_pl02"
+            if thu_muc and thu_muc not in muc.setdefault("thu_muc_mau", []):
+                muc["thu_muc_mau"].append(thu_muc)
+            muc["so_lan_dung"] = muc.get("so_lan_dung", 0) + 1
+            muc["cap_nhat_luc"] = luc
+
+    danh_sach = sorted(theo_key.values(), key=lambda x: (-x.get("so_lan_dung", 0), x.get("noi_dung", "")))
+    payload = {"cap_nhat_luc": luc, "tong_chu_thich": len(danh_sach), "chu_thich": danh_sach}
+    tep.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return so_moi
+
+
 def _chuan_hoa_text(chuoi: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", ten_khong_dau(chuoi or "")).strip()
 
@@ -208,12 +340,19 @@ def chon_anh_demo(
     ds_cong_viec: list[dict[str, Any]],
     nhom: str | None = None,
     toi_da: int = 8,
+    ky_bao_cao: str | None = None,
+    bo_qua_da_dung: bool = True,
 ) -> list[dict[str, Any]]:
-    """Chọn danh sách ảnh đại diện (hoặc lọc theo nhóm thư mục) kèm chú thích PL02."""
+    """Chọn danh sách ảnh đại diện (lọc theo nhóm và bỏ qua ảnh đã dùng ở kỳ khác) kèm chú thích."""
     nguon = ds_anh
     if nhom:
         tu_khoa = _chuan_hoa_text(nhom)
-        nguon = [a for a in ds_anh if tu_khoa in _chuan_hoa_text(a.get("thu_muc_con", ""))]
+        nguon = [a for a in nguon if tu_khoa in _chuan_hoa_text(a.get("thu_muc_con", ""))]
+
+    if bo_qua_da_dung:
+        kho_da_dung = doc_anh_da_dung()
+        if kho_da_dung:
+            nguon = [a for a in nguon if not anh_da_dung_o_ky_khac(a, ky_bao_cao, kho_da_dung)]
 
     if toi_da <= 0 or len(nguon) <= toi_da:
         da_chon = nguon
@@ -503,8 +642,9 @@ def tao_bang_thu_nho(
 def nap_nhan_tu_json(
     thu_muc_anh: Path | str,
     tep_nhan: Path | str,
+    ds_cong_viec: list[dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Nạp file nhãn JSON từ trang HTML duyệt ảnh, lưu vào bộ nhớ đệm và trả về (tất_cả_ảnh, ảnh_đã_chọn)."""
+    """Nạp file nhãn JSON từ trang HTML duyệt ảnh, lưu vào bộ nhớ đệm + kho chú thích chung."""
     goc = Path(thu_muc_anh).resolve()
     tep_cache = _tep_bo_nho(goc)
     ds_anh, _ = quet_thu_muc_anh(goc, luu_bo_nho=True, lam_lai=False)
@@ -517,15 +657,20 @@ def nap_nhan_tu_json(
     }
 
     da_chon: list[dict[str, Any]] = []
+    ds_da_sua: list[dict[str, Any]] = []
     for a in ds_anh:
         cap_nhat = ban_do.get(a["duong_dan"])
         if cap_nhat:
             if cap_nhat.get("chu_thich"):
                 a["chu_thich"] = cap_nhat["chu_thich"]
+                ds_da_sua.append(a)
             if cap_nhat.get("hang_muc_pl02"):
                 a["hang_muc_pl02"] = cap_nhat["hang_muc_pl02"]
             if cap_nhat.get("chon"):
                 da_chon.append(dict(a))
+
+    if ds_da_sua:
+        cap_nhat_kho_chu_thich(ds_da_sua, ds_cong_viec)
 
     payload = {
         "thu_muc_goc": goc.as_posix(),
@@ -542,14 +687,18 @@ def xuat_html_duyet_nhan(
     ds_cong_viec: list[dict[str, Any]],
     tep_html: Path | str,
     goi_y_theo_file: dict[str, str] | None = None,
+    ky_bao_cao: str | None = None,
 ) -> Path:
-    """Xuất trang HTML tương tác để người dùng duyệt/gắn nhãn từ PL02 rồi lưu file JSON."""
+    """Xuất trang HTML tương tác để người dùng duyệt/gắn nhãn từ PL02 + kho chú thích chung rồi lưu JSON."""
     out = Path(tep_html).resolve()
     thu_muc_list = sorted({a.get("thu_muc_con", ".") for a in ds_anh})
     ds_viec_pl02 = [
         f"[{c['stt']}] {c['ten']}" if not c["la_hang_muc"] else f"=== {c['stt']}. {c['ten']} ==="
         for c in ds_cong_viec
     ]
+    kho_ct = [f"[Kho chung] {x['noi_dung']}" for x in doc_kho_chu_thich() if x.get("noi_dung")]
+    ds_chon_nhanh = ds_viec_pl02 + [x for x in kho_ct if x not in ds_viec_pl02]
+    kho_da_dung = doc_anh_da_dung()
 
     du_lieu_js = []
     for i, a in enumerate(ds_anh):
@@ -559,6 +708,7 @@ def xuat_html_duyet_nhan(
             or a.get("chu_thich")
             or goi_y_chu_thich(a, ds_cong_viec)
         )
+        da_dung_o = anh_da_dung_o_ky_khac(a, ky_bao_cao, kho_da_dung)
         du_lieu_js.append({
             "idx": i + 1,
             "duong_dan": duong_dan,
@@ -567,7 +717,8 @@ def xuat_html_duyet_nhan(
             "thu_muc_con": a.get("thu_muc_con", "."),
             "chu_thich": chu_thich,
             "hang_muc_pl02": a.get("hang_muc_pl02", ""),
-            "chon": bool(a.get("chon", False)),
+            "chon": bool(a.get("chon", False)) and not da_dung_o,
+            "da_dung_o": da_dung_o,
         })
 
     noi_dung = f"""<!DOCTYPE html>
@@ -604,9 +755,10 @@ def xuat_html_duyet_nhan(
     </label>
     <input type="text" id="searchBox" placeholder="Tìm theo mô tả..." oninput="render()" style="width:180px">
     <select id="batchWork" style="max-width:260px">
-      <option value="">-- Chọn công việc PL02 để gán hàng loạt --</option>
-      {"".join(f'<option value="{html.escape(w)}">{html.escape(w)}</option>' for w in ds_viec_pl02)}
+      <option value="">-- Chọn công việc PL02 / Kho chung --</option>
+      {"".join(f'<option value="{html.escape(w)}">{html.escape(w)}</option>' for w in ds_chon_nhanh)}
     </select>
+    <label style="font-size:13px;"><input type="checkbox" id="hideUsed" checked onchange="render()"> Ẩn ảnh đã dùng kỳ trước</label>
     <button class="btn-gray" onclick="applyBatch()">Gán cho nhóm đang lọc</button>
     <button class="btn-gray" onclick="toggleSelectVisible(true)">Chọn tất cả đang hiện</button>
     <button class="btn-gray" onclick="toggleSelectVisible(false)">Bỏ chọn đang hiện</button>
@@ -616,12 +768,13 @@ def xuat_html_duyet_nhan(
   <div id="grid" class="grid"></div>
 <script>
 const ITEMS = {json.dumps(du_lieu_js, ensure_ascii=False)};
-const PL02_LIST = {json.dumps(ds_viec_pl02, ensure_ascii=False)};
+const PL02_LIST = {json.dumps(ds_chon_nhanh, ensure_ascii=False)};
 
 function filtered() {{
   const dir = document.getElementById('filterDir').value;
   const q = document.getElementById('searchBox').value.toLowerCase().trim();
-  return ITEMS.filter(x => (dir === '__ALL__' || x.thu_muc_con === dir) && (!q || x.chu_thich.toLowerCase().includes(q) || x.thu_muc_con.toLowerCase().includes(q)));
+  const hideUsed = document.getElementById('hideUsed').checked;
+  return ITEMS.filter(x => (!hideUsed || !(x.da_dung_o && x.da_dung_o.length)) && (dir === '__ALL__' || x.thu_muc_con === dir) && (!q || x.chu_thich.toLowerCase().includes(q) || x.thu_muc_con.toLowerCase().includes(q)));
 }}
 
 function updateCount() {{
@@ -636,8 +789,8 @@ function render() {{
   grid.innerHTML = slice.map(x => `
     <div class="card ${{x.chon ? 'selected' : ''}}" id="card_${{x.idx}}">
       <div class="thumb"><img loading="lazy" src="${{x.uri}}" alt=""></div>
-      <div class="meta">#${{x.idx}} | Thư mục: <b>${{x.thu_muc_con}}</b></div>
-      <label class="row"><input type="checkbox" ${{x.chon ? 'checked' : ''}} onchange="setCheck(${{x.idx}}, this.checked)"> Đưa vào PL05</label>
+      <div class="meta">#${{x.idx}} | Thư mục: <b>${{x.thu_muc_con}}</b> ${{x.da_dung_o && x.da_dung_o.length ? `<span style="color:#cf222e;font-weight:bold;">| Đã dùng: ${{x.da_dung_o.join(', ')}}</span>` : ''}}</div>
+      <label class="row"><input type="checkbox" ${{x.chon ? 'checked' : ''}} ${{x.da_dung_o && x.da_dung_o.length ? 'disabled' : ''}} onchange="setCheck(${{x.idx}}, this.checked)"> Đưa vào PL05</label>
       <select onchange="setWork(${{x.idx}}, this.value)">
         <option value="">-- Đổi theo PL02 --</option>
         ${{PL02_LIST.map(w => `<option value="${{w.replace(/"/g, '&quot;')}}" ${{x.hang_muc_pl02 === w ? 'selected' : ''}}>${{w}}</option>`).join('')}}
@@ -660,13 +813,13 @@ function setWork(idx, v) {{
 }}
 function applyBatch() {{
   const w = document.getElementById('batchWork').value;
-  if (!w) return alert('Hãy chọn công việc PL02 trước.');
+  if (!w) return alert('Hãy chọn công việc PL02 hoặc Kho chung trước.');
   const clean = w.replace(/^\\[[^\\]]+\\]\\s*/, '').replace(/^===\\s*|\\s*===$/g, '');
   filtered().forEach(x => {{ x.hang_muc_pl02 = w; x.chu_thich = clean; }});
   render();
 }}
 function toggleSelectVisible(val) {{
-  filtered().forEach(x => x.chon = val);
+  filtered().forEach(x => {{ if (!(x.da_dung_o && x.da_dung_o.length)) x.chon = val; }});
   render();
 }}
 function downloadJson() {{

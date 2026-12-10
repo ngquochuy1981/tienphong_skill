@@ -252,31 +252,48 @@ def _lenh_kiem_tra(a: argparse.Namespace) -> None:
 
 def _lenh_anh_bao_cao(a: argparse.Namespace) -> None:
     from .anh_hien_truong import (
+        _ten_ky_bao_cao,
+        anh_da_dung_o_ky_khac,
+        cap_nhat_kho_chu_thich,
         chon_anh_demo,
         dan_anh_vao_pl05,
+        doc_anh_da_dung,
         doc_cong_viec_pl02,
         don_phien_ban_cu,
+        ghi_nhan_anh_da_dung,
         nap_nhan_tu_json,
         phien_ban_tiep_theo,
         quet_thu_muc_anh,
         xuat_html_anh,
     )
 
+    ky_bao_cao = _ten_ky_bao_cao(a.excel_mau)
+    ds_cv = doc_cong_viec_pl02(a.excel_mau)
+
     if a.nhan:
-        ds_anh, ds_chon = nap_nhan_tu_json(a.thu_muc_anh, a.nhan)
+        ds_anh, ds_chon = nap_nhan_tu_json(a.thu_muc_anh, a.nhan, ds_cong_viec=ds_cv)
         print(f"Đã nạp nhãn vào bộ nhớ đệm ({len(ds_anh)} ảnh), đã chọn {len(ds_chon)} ảnh.")
-        ds_cv = doc_cong_viec_pl02(a.excel_mau)
+        if ds_chon:
+            kho_da_dung = doc_anh_da_dung()
+            hop_le = []
+            for item in ds_chon:
+                trung = anh_da_dung_o_ky_khac(item, ky_bao_cao, kho_da_dung)
+                if trung:
+                    print(f"[BỎ QUA TRÙNG KỲ] {item.get('ten_file')} đã dùng ở: {', '.join(trung)}")
+                else:
+                    hop_le.append(item)
+            ds_chon = hop_le
         if not ds_chon:
-            ds_chon = chon_anh_demo(ds_anh, ds_cv, nhom=a.nhom, toi_da=a.toi_da)
+            ds_chon = chon_anh_demo(ds_anh, ds_cv, nhom=a.nhom, toi_da=a.toi_da, ky_bao_cao=ky_bao_cao)
     else:
         ds_anh, tep_cache = quet_thu_muc_anh(a.thu_muc_anh, luu_bo_nho=True, lam_lai=a.lam_lai)
         print(f"Đã lập chỉ mục (không OCR): {len(ds_anh)} ảnh -> bộ nhớ đệm: {tep_cache}")
-        ds_cv = doc_cong_viec_pl02(a.excel_mau)
-        ds_chon = chon_anh_demo(ds_anh, ds_cv, nhom=a.nhom, toi_da=a.toi_da)
+        ds_chon = chon_anh_demo(ds_anh, ds_cv, nhom=a.nhom, toi_da=a.toi_da, ky_bao_cao=ky_bao_cao)
 
     if not ds_chon:
-        raise ValueError("Không có ảnh nào khớp điều kiện lọc.")
+        raise ValueError("Không có ảnh mới nào (chưa dùng ở kỳ trước) khớp điều kiện lọc.")
 
+    cap_nhat_kho_chu_thich(ds_chon, ds_cv)
     goc_phien_ban = phien_ban_tiep_theo(a.excel_mau)
     tep_html = Path(f"{goc_phien_ban}.html")
     xuat_html_anh(ds_chon, tep_html, ds_cong_viec=ds_cv, tong_anh_bo_nho=len(ds_anh))
@@ -285,6 +302,7 @@ def _lenh_anh_bao_cao(a: argparse.Namespace) -> None:
     if not a.chi_html:
         tep_xlsx = Path(f"{goc_phien_ban}.xlsx")
         dan_anh_vao_pl05(a.excel_mau, ds_chon, tep_xlsx)
+        ghi_nhan_anh_da_dung(ds_chon, a.excel_mau)
         print(f"Đã dán {len(ds_chon)} ảnh vào PL05: {tep_xlsx}")
 
     da_xoa = don_phien_ban_cu(a.excel_mau, giu_lai=2)
@@ -293,13 +311,13 @@ def _lenh_anh_bao_cao(a: argparse.Namespace) -> None:
 
 
 def _lenh_duyet_anh(a: argparse.Namespace) -> None:
-    from .anh_hien_truong import doc_cong_viec_pl02, quet_thu_muc_anh, xuat_html_duyet_nhan
+    from .anh_hien_truong import _ten_ky_bao_cao, doc_cong_viec_pl02, quet_thu_muc_anh, xuat_html_duyet_nhan
 
     ds_anh, _ = quet_thu_muc_anh(a.thu_muc_anh, luu_bo_nho=True, lam_lai=a.lam_lai)
     ds_cv = doc_cong_viec_pl02(a.excel_mau)
     mau = Path(a.excel_mau).resolve()
     tep_html = Path(a.out) if a.out else mau.parent / f"{mau.stem}_DuyetAnh.html"
-    xuat_html_duyet_nhan(ds_anh, ds_cv, tep_html)
+    xuat_html_duyet_nhan(ds_anh, ds_cv, tep_html, ky_bao_cao=_ten_ky_bao_cao(a.excel_mau))
     print(f"Đã xuất trang duyệt & gắn nhãn ({len(ds_anh)} ảnh): {tep_html}")
 
 
