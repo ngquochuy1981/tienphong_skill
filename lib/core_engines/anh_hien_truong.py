@@ -1,0 +1,690 @@
+"""Quét nhanh ảnh hiện trường (không OCR), lưu chỉ mục vào bộ nhớ đệm,
+đối chiếu công việc ở PL02, xuất HTML trung gian rồi dán vào PL05_Hình ảnh.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import html
+import io
+import json
+import re
+import shutil
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from PIL import Image, ImageOps
+
+from .duong_dan import ten_khong_dau, thu_muc_du_lieu
+from .ocr import DUOI_ANH
+
+_EXIF_NGAY_CHUP = 36867
+_EXIF_NGAY = 306
+
+
+def _tep_bo_nho(thu_muc_anh: Path) -> Path:
+    ma = hashlib.md5(str(thu_muc_anh.resolve()).lower().encode("utf-8")).hexdigest()[:12]
+    thu_muc_cache = thu_muc_du_lieu() / "cache"
+    thu_muc_cache.mkdir(parents=True, exist_ok=True)
+    return thu_muc_cache / f"chi_muc_anh_{ma}.json"
+
+
+def _chuan_hoa_text(chuoi: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", ten_khong_dau(chuoi or "")).strip()
+
+
+def _ngay_tu_ten_thu_muc(ten_thu_muc: str) -> str:
+    """Nhận dạng ngày dạng ddMMyyyy từ tên thư mục con (vd: 01082026 -> 01/08/2026)."""
+    for phan in reversed(ten_thu_muc.replace("\\", "/").split("/")):
+        m = re.fullmatch(r"(\d{2})(\d{2})(\d{4})", phan.strip())
+        if m:
+            ngay, thang, nam = int(m.group(1)), int(m.group(2)), int(m.group(3))
+            if 1 <= ngay <= 31 and 1 <= thang <= 12 and 2000 <= nam <= 2100:
+                return f"{ngay:02d}/{thang:02d}/{nam:04d}"
+    return ""
+
+
+def quet_thu_muc_anh(
+    thu_muc_anh: Path | str,
+    luu_bo_nho: bool = True,
+    lam_lai: bool = False,
+) -> tuple[list[dict[str, Any]], Path]:
+    """Quét toàn bộ ảnh trong thư mục (bỏ qua OCR) và lưu chỉ mục vào bộ nhớ đệm JSON."""
+    goc = Path(thu_muc_anh).resolve()
+    if not goc.exists():
+        raise FileNotFoundError(f"Không tìm thấy thư mục ảnh: {goc}")
+
+    tep_cache = _tep_bo_nho(goc)
+    if luu_bo_nho and not lam_lai and tep_cache.exists():
+        try:
+            du_lieu = json.loads(tep_cache.read_text(encoding="utf-8"))
+            if isinstance(du_lieu, dict) and isinstance(du_lieu.get("anh"), list):
+                return du_lieu["anh"], tep_cache
+        except Exception:
+            pass
+
+    ds_anh: list[dict[str, Any]] = []
+    for tep in sorted(goc.rglob("*")):
+        if not tep.is_file() or tep.suffix.lower() not in DUOI_ANH:
+            continue
+        stat = tep.stat()
+        rong, cao, ngay_chup = 0, 0, ""
+        try:
+            with Image.open(tep) as im:
+                im = ImageOps.exif_transpose(im)
+                rong, cao = im.size
+                exif = im.getexif()
+                if exif:
+                    raw = exif.get(_EXIF_NGAY_CHUP) or exif.get(_EXIF_NGAY)
+                    if raw:
+                        ngay_chup = datetime.strptime(str(raw).strip(), "%Y:%m:%d %H:%M:%S").strftime("%d/%m/%Y %H:%M")
+        except Exception:
+            pass
+
+        thu_muc_con = tep.parent.relative_to(goc).as_posix()
+        ds_anh.append({
+            "duong_dan": tep.resolve().as_posix(),
+            "ten_file": tep.name,
+            "thu_muc_con": thu_muc_con,
+            "ngay_thu_muc": _ngay_tu_ten_thu_muc(thu_muc_con),
+            "rong_px": rong,
+            "cao_px": cao,
+            "ngay_chup": ngay_chup,
+            "ngay_sua": datetime.fromtimestamp(stat.st_mtime).strftime("%d/%m/%Y %H:%M"),
+            "dung_luong_kb": round(stat.st_size / 1024, 1),
+        })
+
+    if luu_bo_nho:
+        payload = {
+            "thu_muc_goc": goc.as_posix(),
+            "cap_nhat_luc": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
+            "tong_so_anh": len(ds_anh),
+            "anh": ds_anh,
+        }
+        tep_cache.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    return ds_anh, tep_cache
+
+
+def doc_cong_viec_pl02(tep_excel: Path | str) -> list[dict[str, Any]]:
+    """Đọc danh sách hạng mục và đầu việc từ sheet PL02_KL-TĐ."""
+    import openpyxl
+    import tempfile
+
+    tep = Path(tep_excel)
+    tam_dir = None
+    try:
+        wb = openpyxl.load_workbook(str(tep), data_only=True, read_only=True)
+    except PermissionError:
+        tam_dir = tempfile.TemporaryDirectory()
+        tep_tam = Path(tam_dir.name) / tep.name
+        shutil.copyfile(tep, tep_tam)
+        wb = openpyxl.load_workbook(str(tep_tam), data_only=True, read_only=True)
+
+    ten_sheet = next((s for s in wb.sheetnames if "PL02" in s.upper()), None)
+    if not ten_sheet:
+        wb.close()
+        if tam_dir:
+            tam_dir.cleanup()
+        return []
+
+    ws = wb[ten_sheet]
+    ket_qua: list[dict[str, Any]] = []
+    hang_muc_hien_tai = ""
+    for row in ws.iter_rows(min_row=10, max_col=8, values_only=True):
+        stt = row[0] if len(row) > 0 else None
+        ten = row[1] if len(row) > 1 else None
+        if not ten or not str(ten).strip():
+            continue
+        ten_sach = " ".join(str(ten).split())
+        stt_str = str(stt).strip() if stt is not None else ""
+        if len(stt_str) == 1 and stt_str.isalpha():
+            hang_muc_hien_tai = re.sub(r"^HẠNG MỤC:\s*", "", ten_sach, flags=re.I).strip()
+            ket_qua.append({
+                "stt": stt_str,
+                "hang_muc": hang_muc_hien_tai,
+                "ten": ten_sach,
+                "ky_nay": 0.0,
+                "luy_ke": 0.0,
+                "la_hang_muc": True,
+            })
+            continue
+
+        ky_nay = float(row[5]) if len(row) > 5 and isinstance(row[5], (int, float)) else 0.0
+        luy_ke = float(row[6]) if len(row) > 6 and isinstance(row[6], (int, float)) else 0.0
+        ket_qua.append({
+            "stt": stt_str,
+            "hang_muc": hang_muc_hien_tai,
+            "ten": ten_sach,
+            "ky_nay": ky_nay,
+            "luy_ke": luy_ke,
+            "la_hang_muc": False,
+        })
+    wb.close()
+    if tam_dir:
+        tam_dir.cleanup()
+    return ket_qua
+
+
+def goi_y_chu_thich(anh_info: dict[str, Any], ds_cong_viec: list[dict[str, Any]]) -> str:
+    """Ghép chú thích ảnh phù hợp với nội dung công việc trong PL02."""
+    thu_muc_con = anh_info.get("thu_muc_con", ".")
+
+    dang_lam = [c for c in ds_cong_viec if not c["la_hang_muc"] and (c["ky_nay"] > 0 or c["luy_ke"] > 0)]
+    if thu_muc_con in (".", "") or _ngay_tu_ten_thu_muc(thu_muc_con):
+        if dang_lam:
+            muc = dang_lam[0]
+            return muc["ten"]
+        return "Thi công công trình tại hiện trường"
+
+    ten_thu_muc_cuoi = thu_muc_con.split("/")[-1]
+    tu_khoa = [w for w in _chuan_hoa_text(ten_thu_muc_cuoi).split() if len(w) >= 2]
+
+    # Tìm công việc khớp từ khóa tốt nhất trong PL02
+    tot_nhat: dict[str, Any] | None = None
+    diem_max = 0
+    for cv in ds_cong_viec:
+        chuan = _chuan_hoa_text(cv["ten"])
+        diem = sum(1 for w in tu_khoa if w in chuan)
+        if not cv["la_hang_muc"] and diem > 0:
+            diem += 1
+        if diem > diem_max:
+            diem_max = diem
+            tot_nhat = cv
+
+    if tot_nhat and diem_max >= max(1, len(tu_khoa) // 2):
+        if tot_nhat["la_hang_muc"]:
+            return f"Thi công {ten_thu_muc_cuoi} ({tot_nhat['ten']})"
+        return f"{ten_thu_muc_cuoi} – {tot_nhat['ten']}"
+
+    if dang_lam:
+        return f"{ten_thu_muc_cuoi} ({dang_lam[0]['ten']})"
+    return f"Công tác {ten_thu_muc_cuoi}"
+
+
+def chon_anh_demo(
+    ds_anh: list[dict[str, Any]],
+    ds_cong_viec: list[dict[str, Any]],
+    nhom: str | None = None,
+    toi_da: int = 8,
+) -> list[dict[str, Any]]:
+    """Chọn danh sách ảnh đại diện (hoặc lọc theo nhóm thư mục) kèm chú thích PL02."""
+    nguon = ds_anh
+    if nhom:
+        tu_khoa = _chuan_hoa_text(nhom)
+        nguon = [a for a in ds_anh if tu_khoa in _chuan_hoa_text(a.get("thu_muc_con", ""))]
+
+    if toi_da <= 0 or len(nguon) <= toi_da:
+        da_chon = nguon
+    else:
+        # Lấy đều theo từng thư mục con để bao quát các hạng mục
+        theo_nhom: dict[str, list[dict[str, Any]]] = {}
+        for a in nguon:
+            theo_nhom.setdefault(a.get("thu_muc_con", "."), []).append(a)
+        da_chon = []
+        vong = 0
+        nhom_keys = list(theo_nhom.keys())
+        while len(da_chon) < toi_da:
+            co_them = False
+            for k in nhom_keys:
+                if vong < len(theo_nhom[k]):
+                    da_chon.append(theo_nhom[k][vong])
+                    co_them = True
+                    if len(da_chon) >= toi_da:
+                        break
+            if not co_them:
+                break
+            vong += 1
+
+    ket_qua = []
+    for a in da_chon:
+        ban_sao = dict(a)
+        ban_sao["chu_thich"] = goi_y_chu_thich(a, ds_cong_viec)
+        ket_qua.append(ban_sao)
+    return ket_qua
+
+
+def phien_ban_tiep_theo(tep_mau: Path | str) -> Path:
+    """Trả về đường dẫn gốc không phần mở rộng ngay cạnh file mẫu kèm _V1, _V2..."""
+    mau = Path(tep_mau).resolve()
+    goc_ten = re.sub(r"_V\d+$", "", mau.stem, flags=re.I)
+    so = 1
+    while True:
+        ung_vien_xlsx = mau.parent / f"{goc_ten}_V{so}.xlsx"
+        ung_vien_html = mau.parent / f"{goc_ten}_V{so}.html"
+        if not ung_vien_xlsx.exists() and not ung_vien_html.exists():
+            return mau.parent / f"{goc_ten}_V{so}"
+        so += 1
+
+
+def don_phien_ban_cu(tep_mau: Path | str, giu_lai: int = 2) -> list[Path]:
+    """Chỉ giữ lại `giu_lai` phiên bản _V* gần nhất (mặc định 2: bản mới nhất và bản liền trước), xóa bản cũ hơn (kể cả bản xung đột OneDrive)."""
+    mau = Path(tep_mau).resolve()
+    goc_ten = re.sub(r"_V\d+$", "", mau.stem, flags=re.I)
+    mau_ten = re.compile(rf"^{re.escape(goc_ten)}_V(\d+)(?:-[^.\\/]+)*\.(xlsx|html)$", re.I)
+
+    cac_phien_ban: dict[int, list[Path]] = {}
+    for tep in mau.parent.iterdir():
+        if not tep.is_file():
+            continue
+        khop = mau_ten.match(tep.name)
+        if khop:
+            so = int(khop.group(1))
+            cac_phien_ban.setdefault(so, []).append(tep)
+
+    ds_so = sorted(cac_phien_ban)
+    if len(ds_so) <= giu_lai:
+        return []
+
+    da_xoa: list[Path] = []
+    for so_cu in ds_so[:-giu_lai]:
+        for tep in cac_phien_ban[so_cu]:
+            try:
+                tep.unlink()
+                da_xoa.append(tep)
+            except OSError:
+                pass
+    return da_xoa
+
+
+def xuat_html_anh(
+    ds_anh_chon: list[dict[str, Any]],
+    tep_html: Path | str,
+    tieu_de: str = "Phụ lục 05 – Hình ảnh thi công",
+    ds_cong_viec: list[dict[str, Any]] | None = None,
+    tong_anh_bo_nho: int = 0,
+) -> Path:
+    """Xuất bước trung gian dạng HTML lưới 2 cột giống bố cục PL05."""
+    out = Path(tep_html).resolve()
+    dang_lam = [c for c in (ds_cong_viec or []) if not c["la_hang_muc"] and (c["ky_nay"] > 0 or c["luy_ke"] > 0)]
+    tom_tat_pl02 = "".join(
+        f"<li><strong>[{html.escape(c['stt'])}]</strong> {html.escape(c['ten'])} "
+        f"(Thực hiện kỳ này: {c['ky_nay']*100:.0f}%)</li>"
+        for c in dang_lam
+    ) or "<li>Theo dõi các hạng mục tổng tiến độ trong PL02_KL-TĐ.</li>"
+
+    cac_o = []
+    for a in ds_anh_chon:
+        uri = Path(a["duong_dan"]).as_uri()
+        chu_thich = html.escape(a.get("chu_thich", ""))
+        cac_o.append(
+            f'<div class="card">'
+            f'  <div class="img-wrap"><img src="{uri}" alt="{chu_thich}"></div>'
+            f'  <div class="caption">{chu_thich}</div>'
+            f'</div>'
+        )
+
+    noi_dung = f"""<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>{html.escape(tieu_de)}</title>
+<style>
+  body {{ font-family: "Times New Roman", serif; margin: 24px auto; max-width: 1000px; color: #111; }}
+  h1 {{ font-size: 20px; text-align: center; margin-bottom: 4px; }}
+  .sub {{ text-align: center; color: #555; font-size: 13px; margin-bottom: 16px; }}
+  .pl02-box {{ background: #f6f8fa; border: 1px solid #d0d7de; padding: 10px 14px; margin-bottom: 18px; font-size: 14px; }}
+  .pl02-box ul {{ margin: 6px 0 0 18px; }}
+  .grid {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }}
+  .card {{ border: 1px solid #333; padding: 8px; break-inside: avoid; }}
+  .img-wrap {{ height: 240px; display: flex; align-items: center; justify-content: center; background: #fafafa; overflow: hidden; }}
+  .img-wrap img {{ width: 100%; height: 100%; object-fit: cover; }}
+  .caption {{ text-align: center; font-size: 13px; margin-top: 6px; font-weight: bold; }}
+  .meta {{ text-align: center; font-size: 11px; color: #666; margin-top: 2px; }}
+</style>
+</head>
+<body>
+  <h1>{html.escape(tieu_de)}</h1>
+  <div class="sub">Đã lập chỉ mục không OCR: <strong>{tong_anh_bo_nho}</strong> ảnh trong bộ nhớ | Đang xuất: <strong>{len(ds_anh_chon)}</strong> ảnh</div>
+  <div class="pl02-box">
+    <strong>Công việc đang thực hiện tham chiếu từ PL02_KL-TĐ:</strong>
+    <ul>{tom_tat_pl02}</ul>
+  </div>
+  <div class="grid">
+    {"".join(cac_o)}
+  </div>
+</body>
+</html>
+"""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(noi_dung, encoding="utf-8")
+    return out
+
+
+def _nen_anh_cho_excel(duong_dan: Path, max_w: int = 660, max_h: int = 480) -> tuple[io.BytesIO, int, int]:
+    with Image.open(duong_dan) as im:
+        im = ImageOps.exif_transpose(im)
+        if im.mode not in ("RGB", "RGBA"):
+            im = im.convert("RGB")
+        elif im.mode == "RGBA":
+            im = im.convert("RGB")
+        im = ImageOps.fit(im, (max_w, max_h), method=Image.Resampling.LANCZOS)
+        w, h = im.size
+        buf = io.BytesIO()
+        im.save(buf, format="JPEG", quality=90)
+        buf.seek(0)
+        return buf, w, h
+
+
+def dan_anh_vao_pl05(
+    tep_mau: Path | str,
+    ds_anh_chon: list[dict[str, Any]],
+    tep_xlsx_ra: Path | str,
+    ten_sheet: str = "PL05_Hình ảnh",
+) -> Path:
+    """Sao chép file Excel mẫu sang bản mới và dán ảnh + chú thích vào sheet PL05_Hình ảnh."""
+    import openpyxl
+    from openpyxl.drawing.image import Image as XLImage
+    from openpyxl.drawing.spreadsheet_drawing import AnchorMarker, TwoCellAnchor
+    from openpyxl.styles import Alignment, Border, Font, Side
+
+    mau = Path(tep_mau).resolve()
+    dich = Path(tep_xlsx_ra).resolve()
+    shutil.copy2(mau, dich)
+
+    wb = openpyxl.load_workbook(str(dich))
+    sheet_chon = ten_sheet if ten_sheet in wb.sheetnames else next(
+        (s for s in wb.sheetnames if "PL05" in s.upper()), None
+    )
+    if not sheet_chon:
+        wb.close()
+        raise ValueError(f"Không tìm thấy sheet '{ten_sheet}' trong {mau.name}")
+
+    ws = wb[sheet_chon]
+
+    # Cân bằng độ rộng 2 cột B và C để lưới 2 cột hiển thị đều nhau
+    rong_b = ws.column_dimensions["B"].width or 45.7
+    rong_c = ws.column_dimensions["C"].width or 13.0
+    rong_chuan = max(rong_b, rong_c, 45.7)
+    ws.column_dimensions["B"].width = rong_chuan
+    ws.column_dimensions["C"].width = rong_chuan
+
+    # Xóa các hàng placeholder cũ từ hàng 8 trở xuống
+    for r in range(8, ws.max_row + 1):
+        for c in (2, 3):
+            ws.cell(r, c).value = None
+
+    vien = Side(style="thin", color="000000")
+    khung = Border(left=vien, right=vien, top=vien, bottom=vien)
+    font_chu = Font(name="Times New Roman", size=12)
+    canh_giua = Alignment(horizontal="center", vertical="center", wrap_text=True)
+
+    hang_hien_tai = 8
+    for idx in range(0, len(ds_anh_chon), 2):
+        cap = ds_anh_chon[idx:idx + 2]
+        ws.row_dimensions[hang_hien_tai].height = 180
+        ws.row_dimensions[hang_hien_tai + 1].height = 30
+
+        for lech, anh in enumerate(cap):
+            cot = 2 + lech  # B=2, C=3
+            cot_chu = "B" if cot == 2 else "C"
+
+            o_anh = ws.cell(hang_hien_tai, cot)
+            o_anh.border = khung
+            o_anh.alignment = canh_giua
+
+            buf, w, h = _nen_anh_cho_excel(Path(anh["duong_dan"]))
+            xl_img = XLImage(buf)
+            xl_img.width = w
+            xl_img.height = h
+            neo = TwoCellAnchor(
+                editAs="twoCell",
+                _from=AnchorMarker(col=cot - 1, colOff=0, row=hang_hien_tai - 1, rowOff=0),
+                to=AnchorMarker(col=cot, colOff=0, row=hang_hien_tai, rowOff=0),
+            )
+            ws.add_image(xl_img, neo)
+
+            o_chu = ws.cell(hang_hien_tai + 1, cot)
+            o_chu.value = anh.get("chu_thich", "")
+            o_chu.font = font_chu
+            o_chu.alignment = canh_giua
+            o_chu.border = khung
+
+        # Nếu hàng cuối chỉ có 1 ảnh, vẫn kẻ khung ô trống bên phải cho gọn
+        if len(cap) == 1:
+            ws.cell(hang_hien_tai, 3).border = khung
+            ws.cell(hang_hien_tai + 1, 3).border = khung
+
+        hang_hien_tai += 2
+
+    wb.save(str(dich))
+    wb.close()
+    return dich
+
+
+def tao_bang_thu_nho(
+    ds_anh: list[dict[str, Any]],
+    thu_muc_ra: Path | str,
+    nhom: str | None = None,
+    so_anh_moi_bang: int = 20,
+    so_cot: int = 5,
+) -> list[Path]:
+    """Ghép nhiều ảnh thành bảng ảnh thu nhỏ (contact sheet) để AI đọc nhanh và tiết kiệm."""
+    import math
+    from PIL import ImageDraw
+
+    nguon = ds_anh
+    if nhom:
+        tu_khoa = _chuan_hoa_text(nhom)
+        nguon = [a for a in ds_anh if tu_khoa in _chuan_hoa_text(a.get("thu_muc_con", ""))]
+    if not nguon:
+        return []
+
+    out_dir = Path(thu_muc_ra).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cell_w, cell_h = 240, 200
+    ket_qua: list[Path] = []
+
+    for trang, bat_dau in enumerate(range(0, len(nguon), so_anh_moi_bang), start=1):
+        nhom_con = nguon[bat_dau:bat_dau + so_anh_moi_bang]
+        rows = math.ceil(len(nhom_con) / so_cot)
+        canvas = Image.new("RGB", (so_cot * cell_w, rows * cell_h), (255, 255, 255))
+        draw = ImageDraw.Draw(canvas)
+        for idx, item in enumerate(nhom_con):
+            r, c = divmod(idx, so_cot)
+            x0, y0 = c * cell_w, r * cell_h
+            try:
+                with Image.open(item["duong_dan"]) as im:
+                    im = ImageOps.exif_transpose(im).convert("RGB")
+                    im.thumbnail((cell_w - 12, cell_h - 32), Image.Resampling.LANCZOS)
+                    canvas.paste(im, (x0 + (cell_w - im.width) // 2, y0 + 4))
+            except Exception:
+                draw.text((x0 + 10, y0 + 50), "Loi doc anh", fill=(200, 0, 0))
+            draw.rectangle([x0, y0, x0 + cell_w - 1, y0 + cell_h - 1], outline=(200, 200, 200))
+            nhan = f"#{bat_dau + idx + 1} [{ten_khong_dau(item.get('thu_muc_con', '.'))[:18]}]"
+            draw.text((x0 + 6, y0 + cell_h - 24), nhan, fill=(0, 0, 0))
+        tep_ra = out_dir / f"bang_anh_{trang:02d}.jpg"
+        canvas.save(tep_ra, quality=85)
+        ket_qua.append(tep_ra)
+    return ket_qua
+
+
+def nap_nhan_tu_json(
+    thu_muc_anh: Path | str,
+    tep_nhan: Path | str,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Nạp file nhãn JSON từ trang HTML duyệt ảnh, lưu vào bộ nhớ đệm và trả về (tất_cả_ảnh, ảnh_đã_chọn)."""
+    goc = Path(thu_muc_anh).resolve()
+    tep_cache = _tep_bo_nho(goc)
+    ds_anh, _ = quet_thu_muc_anh(goc, luu_bo_nho=True, lam_lai=False)
+
+    du_lieu_nhan = json.loads(Path(tep_nhan).read_text(encoding="utf-8"))
+    ban_do = {
+        item["duong_dan"]: item
+        for item in du_lieu_nhan.get("anh", [])
+        if isinstance(item, dict) and item.get("duong_dan")
+    }
+
+    da_chon: list[dict[str, Any]] = []
+    for a in ds_anh:
+        cap_nhat = ban_do.get(a["duong_dan"])
+        if cap_nhat:
+            if cap_nhat.get("chu_thich"):
+                a["chu_thich"] = cap_nhat["chu_thich"]
+            if cap_nhat.get("hang_muc_pl02"):
+                a["hang_muc_pl02"] = cap_nhat["hang_muc_pl02"]
+            if cap_nhat.get("chon"):
+                da_chon.append(dict(a))
+
+    payload = {
+        "thu_muc_goc": goc.as_posix(),
+        "cap_nhat_luc": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
+        "tong_so_anh": len(ds_anh),
+        "anh": ds_anh,
+    }
+    tep_cache.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return ds_anh, da_chon
+
+
+def xuat_html_duyet_nhan(
+    ds_anh: list[dict[str, Any]],
+    ds_cong_viec: list[dict[str, Any]],
+    tep_html: Path | str,
+    goi_y_theo_file: dict[str, str] | None = None,
+) -> Path:
+    """Xuất trang HTML tương tác để người dùng duyệt/gắn nhãn từ PL02 rồi lưu file JSON."""
+    out = Path(tep_html).resolve()
+    thu_muc_list = sorted({a.get("thu_muc_con", ".") for a in ds_anh})
+    ds_viec_pl02 = [
+        f"[{c['stt']}] {c['ten']}" if not c["la_hang_muc"] else f"=== {c['stt']}. {c['ten']} ==="
+        for c in ds_cong_viec
+    ]
+
+    du_lieu_js = []
+    for i, a in enumerate(ds_anh):
+        duong_dan = a["duong_dan"]
+        chu_thich = (
+            (goi_y_theo_file or {}).get(duong_dan)
+            or a.get("chu_thich")
+            or goi_y_chu_thich(a, ds_cong_viec)
+        )
+        du_lieu_js.append({
+            "idx": i + 1,
+            "duong_dan": duong_dan,
+            "uri": Path(duong_dan).as_uri(),
+            "ten_file": a["ten_file"],
+            "thu_muc_con": a.get("thu_muc_con", "."),
+            "chu_thich": chu_thich,
+            "hang_muc_pl02": a.get("hang_muc_pl02", ""),
+            "chon": bool(a.get("chon", False)),
+        })
+
+    noi_dung = f"""<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Duyệt & Gắn nhãn ảnh hiện trường (PL02 → PL05)</title>
+<style>
+  body {{ font-family: Arial, sans-serif; margin: 16px 24px; background: #f5f7fa; color: #1f2328; }}
+  .toolbar {{ position: sticky; top: 0; z-index: 10; background: #fff; border: 1px solid #d0d7de; padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; box-shadow: 0 2px 6px rgba(0,0,0,0.06); }}
+  select, input[type=text] {{ padding: 6px 8px; border: 1px solid #bbb; border-radius: 4px; font-size: 13px; }}
+  button {{ padding: 7px 12px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 13px; }}
+  .btn-primary {{ background: #0969da; color: #fff; }}
+  .btn-green {{ background: #1a7f37; color: #fff; }}
+  .btn-gray {{ background: #eaeef2; color: #24292f; }}
+  .grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }}
+  .card {{ background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }}
+  .card.selected {{ border: 2px solid #1a7f37; background: #f6ffed; }}
+  .thumb {{ height: 185px; display: flex; align-items: center; justify-content: center; background: #f0f2f5; border-radius: 4px; overflow: hidden; }}
+  .thumb img {{ max-width: 100%; max-height: 100%; object-fit: contain; }}
+  .meta {{ font-size: 11px; color: #57606a; }}
+  .row {{ display: flex; align-items: center; gap: 6px; font-size: 13px; }}
+  .caption-input {{ width: 100%; box-sizing: border-box; }}
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <strong>Duyệt ảnh ({len(ds_anh)} ảnh)</strong>
+    <label>Thư mục:
+      <select id="filterDir" onchange="render()">
+        <option value="__ALL__">-- Tất cả ({len(ds_anh)}) --</option>
+        {"".join(f'<option value="{html.escape(d)}">{html.escape(d)}</option>' for d in thu_muc_list)}
+      </select>
+    </label>
+    <input type="text" id="searchBox" placeholder="Tìm theo mô tả..." oninput="render()" style="width:180px">
+    <select id="batchWork" style="max-width:260px">
+      <option value="">-- Chọn công việc PL02 để gán hàng loạt --</option>
+      {"".join(f'<option value="{html.escape(w)}">{html.escape(w)}</option>' for w in ds_viec_pl02)}
+    </select>
+    <button class="btn-gray" onclick="applyBatch()">Gán cho nhóm đang lọc</button>
+    <button class="btn-gray" onclick="toggleSelectVisible(true)">Chọn tất cả đang hiện</button>
+    <button class="btn-gray" onclick="toggleSelectVisible(false)">Bỏ chọn đang hiện</button>
+    <span id="countSel" style="font-size:13px;color:#1a7f37;font-weight:bold;"></span>
+    <button class="btn-green" onclick="downloadJson()">Lưu file nhãn (.json)</button>
+  </div>
+  <div id="grid" class="grid"></div>
+<script>
+const ITEMS = {json.dumps(du_lieu_js, ensure_ascii=False)};
+const PL02_LIST = {json.dumps(ds_viec_pl02, ensure_ascii=False)};
+
+function filtered() {{
+  const dir = document.getElementById('filterDir').value;
+  const q = document.getElementById('searchBox').value.toLowerCase().trim();
+  return ITEMS.filter(x => (dir === '__ALL__' || x.thu_muc_con === dir) && (!q || x.chu_thich.toLowerCase().includes(q) || x.thu_muc_con.toLowerCase().includes(q)));
+}}
+
+function updateCount() {{
+  const n = ITEMS.filter(x => x.chon).length;
+  document.getElementById('countSel').textContent = `Đã chọn vào PL05: ${{n}} ảnh`;
+}}
+
+function render() {{
+  const list = filtered();
+  const grid = document.getElementById('grid');
+  const slice = list.slice(0, 120);
+  grid.innerHTML = slice.map(x => `
+    <div class="card ${{x.chon ? 'selected' : ''}}" id="card_${{x.idx}}">
+      <div class="thumb"><img loading="lazy" src="${{x.uri}}" alt=""></div>
+      <div class="meta">#${{x.idx}} | Thư mục: <b>${{x.thu_muc_con}}</b></div>
+      <label class="row"><input type="checkbox" ${{x.chon ? 'checked' : ''}} onchange="setCheck(${{x.idx}}, this.checked)"> Đưa vào PL05</label>
+      <select onchange="setWork(${{x.idx}}, this.value)">
+        <option value="">-- Đổi theo PL02 --</option>
+        ${{PL02_LIST.map(w => `<option value="${{w.replace(/"/g, '&quot;')}}" ${{x.hang_muc_pl02 === w ? 'selected' : ''}}>${{w}}</option>`).join('')}}
+      </select>
+      <input type="text" class="caption-input" value="${{x.chu_thich.replace(/"/g, '&quot;')}}" onchange="setCaption(${{x.idx}}, this.value)">
+    </div>
+  `).join('') + (list.length > 120 ? `<div style="grid-column:1/-1;padding:12px;color:#666;">Đang hiện 120/${{list.length}} ảnh. Hãy lọc theo thư mục con ở trên để xem chi tiết từng nhóm.</div>` : '');
+  updateCount();
+}}
+
+function byIdx(idx) {{ return ITEMS.find(x => x.idx === idx); }}
+function setCheck(idx, v) {{ byIdx(idx).chon = v; document.getElementById('card_'+idx).classList.toggle('selected', v); updateCount(); }}
+function setCaption(idx, v) {{ byIdx(idx).chu_thich = v; }}
+function setWork(idx, v) {{
+  if (!v) return;
+  const item = byIdx(idx);
+  item.hang_muc_pl02 = v;
+  item.chu_thich = v.replace(/^\\[[^\\]]+\\]\\s*/, '').replace(/^===\\s*|\\s*===$/g, '');
+  render();
+}}
+function applyBatch() {{
+  const w = document.getElementById('batchWork').value;
+  if (!w) return alert('Hãy chọn công việc PL02 trước.');
+  const clean = w.replace(/^\\[[^\\]]+\\]\\s*/, '').replace(/^===\\s*|\\s*===$/g, '');
+  filtered().forEach(x => {{ x.hang_muc_pl02 = w; x.chu_thich = clean; }});
+  render();
+}}
+function toggleSelectVisible(val) {{
+  filtered().forEach(x => x.chon = val);
+  render();
+}}
+function downloadJson() {{
+  const out = {{
+    ngay_xuat: new Date().toISOString(),
+    anh: ITEMS.map(x => ({{ duong_dan: x.duong_dan, thu_muc_con: x.thu_muc_con, chu_thich: x.chu_thich, hang_muc_pl02: x.hang_muc_pl02, chon: x.chon }}))
+  }};
+  const blob = new Blob([JSON.stringify(out, null, 2)], {{ type: 'application/json;charset=utf-8' }});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'nhan_anh_da_duyet.json';
+  a.click();
+}}
+render();
+</script>
+</body>
+</html>
+"""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(noi_dung, encoding="utf-8")
+    return out
