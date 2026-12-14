@@ -519,20 +519,63 @@ def nhap_kho_chu_thich_tu_json(tep_json: Path | str) -> int:
 
 
 def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
-    """Xuất trang HTML quản lý riêng kho chú thích dùng chung cho mọi công trình."""
+    """Xuất trang HTML tích hợp quản lý toàn bộ cache: kho chú thích, ảnh đã dùng và chỉ mục thư mục ảnh."""
     tep_kho = _tep_kho_chu_thich()
-    out = Path(tep_html).resolve() if tep_html else tep_kho.parent / "QuanLy_KhoChuThich.html"
+    cache_dir = tep_kho.parent
+    out = Path(tep_html).resolve() if tep_html else cache_dir / "QuanLy_KhoChuThich.html"
+
     ds = doc_kho_chu_thich()
+    da_dung_dict = doc_anh_da_dung()
+    da_dung_list = [{"md5": k, **v} for k, v in da_dung_dict.items()]
+
+    chi_muc_list = []
+    for f in sorted(cache_dir.glob("chi_muc_anh_*.json")):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        anh_items = []
+        co_ct = 0
+        for a in d.get("anh", []):
+            ct = (a.get("chu_thich") or "").strip()
+            if ct:
+                co_ct += 1
+            duong_dan = a.get("duong_dan", "")
+            try:
+                uri = Path(duong_dan).as_uri() if duong_dan else ""
+            except Exception:
+                uri = ""
+            anh_items.append({
+                "ten_file": a.get("ten_file", ""),
+                "thu_muc_con": a.get("thu_muc_con", "."),
+                "chu_thich": ct,
+                "rong_px": a.get("rong_px", 0),
+                "cao_px": a.get("cao_px", 0),
+                "uri": uri,
+            })
+        chi_muc_list.append({
+            "file_json": f.name,
+            "thu_muc_goc": d.get("thu_muc_goc", ""),
+            "cap_nhat_luc": d.get("cap_nhat_luc", ""),
+            "tong_so_anh": len(anh_items),
+            "co_chu_thich": co_ct,
+            "anh": anh_items,
+        })
 
     noi_dung = f"""<!DOCTYPE html>
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<title>Quản lý Kho Chú Thích Dùng Chung</title>
+<title>Quản lý Bộ nhớ đệm & Kho Chú Thích</title>
 <style>
-  body {{ font-family: Arial, sans-serif; margin: 20px auto; max-width: 1050px; background: #f5f7fa; color: #1f2328; }}
+  body {{ font-family: Arial, sans-serif; margin: 18px auto; max-width: 1120px; background: #f5f7fa; color: #1f2328; }}
+  .tabs {{ display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }}
+  .tab-btn {{ padding: 9px 15px; border: 1px solid #d0d7de; background: #fff; border-radius: 7px; cursor: pointer; font-weight: bold; font-size: 13px; color: #24292f; }}
+  .tab-btn.active {{ background: #0969da; color: #fff; border-color: #0969da; }}
+  .tab-pane {{ display: none; }}
+  .tab-pane.active {{ display: block; }}
   .panel {{ background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.05); }}
-  h1 {{ font-size: 20px; margin: 0 0 6px; }}
+  h1 {{ font-size: 20px; margin: 0 0 4px; }}
   .path {{ font-size: 12px; color: #57606a; word-break: break-all; }}
   .row {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }}
   input[type=text], select, textarea {{ padding: 7px 9px; border: 1px solid #bbb; border-radius: 5px; font-size: 13px; font-family: inherit; }}
@@ -545,64 +588,130 @@ def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
   table {{ width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; border: 1px solid #d0d7de; }}
   th, td {{ border-bottom: 1px solid #e5e7eb; padding: 8px 10px; text-align: left; font-size: 13px; vertical-align: middle; }}
   th {{ background: #f6f8fa; font-weight: bold; }}
-  .badge {{ display: inline-block; padding: 2px 7px; border-radius: 12px; font-size: 11px; font-weight: bold; }}
-  .b-ngoai {{ background: #ddf4ff; color: #0969da; }}
-  .b-pl02 {{ background: #dafbe1; color: #1a7f37; }}
+  .badge {{ display: inline-block; padding: 2px 7px; border-radius: 12px; font-size: 11px; font-weight: bold; background: #ddf4ff; color: #0969da; margin: 1px; }}
+  .thumb-mini {{ width: 72px; height: 54px; object-fit: cover; border-radius: 4px; border: 1px solid #d0d7de; background: #f0f2f5; }}
 </style>
 </head>
 <body>
   <div class="panel">
-    <h1>Kho chú thích dùng chung cho mọi công trình</h1>
-    <div class="path">File kho dữ liệu: <code>{html.escape(str(tep_kho))}</code></div>
-    <div class="row">
-      <input type="text" id="newText" placeholder="Nhập chú thích mới (vd: Đổ bê tông đài móng khu nhà ăn)..." style="flex:1;min-width:260px">
-      <select id="newSrc">
-        <option value="ngoai_pl02">Ngoài PL02</option>
-        <option value="pl02">Từ PL02</option>
-      </select>
-      <input type="text" id="newDir" placeholder="Nhóm thư mục gợi ý (tùy chọn)" style="width:200px">
-      <button class="btn-primary" onclick="addOne()">+ Thêm 1 chú thích</button>
-    </div>
-    <details style="margin-top:10px;">
-      <summary style="cursor:pointer;font-size:13px;font-weight:bold;color:#0969da;">+ Nhập nhanh nhiều dòng cùng lúc</summary>
-      <div style="margin-top:8px;">
-        <textarea id="bulkText" rows="4" placeholder="Dán danh sách chú thích (mỗi dòng 1 câu)..."></textarea>
-        <div class="row"><button class="btn-primary" onclick="addBulk()">Thêm tất cả các dòng trên</button></div>
+    <h1>Quản lý Bộ nhớ đệm & Kho Chú Thích Dùng Chung</h1>
+    <div class="path">Thư mục cache: <code>{html.escape(str(cache_dir))}</code></div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('tab1', this)">1. Kho chú thích (<span id="cntT1">{len(ds)}</span>)</button>
+    <button class="tab-btn" onclick="switchTab('tab2', this)">2. Ảnh đã dùng chống trùng kỳ (<span id="cntT2">{len(da_dung_list)}</span>)</button>
+    <button class="tab-btn" onclick="switchTab('tab3', this)">3. Chỉ mục thư mục ảnh ({len(chi_muc_list)} thư mục)</button>
+  </div>
+
+  <div id="tab1" class="tab-pane active">
+    <div class="panel">
+      <div class="path">File dữ liệu: <code>{html.escape(str(tep_kho))}</code></div>
+      <div class="row">
+        <input type="text" id="newText" placeholder="Nhập chú thích mới..." style="flex:1;min-width:260px">
+        <select id="newSrc">
+          <option value="ngoai_pl02">Ngoài PL02</option>
+          <option value="pl02">Từ PL02</option>
+        </select>
+        <input type="text" id="newDir" placeholder="Nhóm thư mục gợi ý (tùy chọn)" style="width:200px">
+        <button class="btn-primary" onclick="addOne()">+ Thêm 1 chú thích</button>
       </div>
-    </details>
-  </div>
-
-  <div class="panel">
-    <div class="row" style="margin-top:0;">
-      <input type="text" id="q" placeholder="Tìm nhanh chú thích..." oninput="render()" style="width:240px">
-      <select id="fSrc" onchange="render()">
-        <option value="ALL">-- Tất cả nguồn --</option>
-        <option value="ngoai_pl02">Ngoài PL02</option>
-        <option value="pl02">Từ PL02</option>
-      </select>
-      <span id="totalLbl" style="font-size:13px;font-weight:bold;color:#1a7f37;"></span>
-      <span style="flex:1;"></span>
-      <button class="btn-gray" onclick="loadFromFile()">Mở file JSON khác</button>
-      <button class="btn-green" onclick="saveDirect()">Lưu vào kho_chu_thich.json</button>
+      <details style="margin-top:10px;">
+        <summary style="cursor:pointer;font-size:13px;font-weight:bold;color:#0969da;">+ Nhập nhanh nhiều dòng cùng lúc</summary>
+        <div style="margin-top:8px;">
+          <textarea id="bulkText" rows="4" placeholder="Dán danh sách chú thích (mỗi dòng 1 câu)..."></textarea>
+          <div class="row"><button class="btn-primary" onclick="addBulk()">Thêm tất cả các dòng trên</button></div>
+        </div>
+      </details>
     </div>
+    <div class="panel">
+      <div class="row" style="margin-top:0;">
+        <input type="text" id="q" placeholder="Tìm nhanh chú thích..." oninput="renderKho()" style="width:240px">
+        <select id="fSrc" onchange="renderKho()">
+          <option value="ALL">-- Tất cả nguồn --</option>
+          <option value="ngoai_pl02">Ngoài PL02</option>
+          <option value="pl02">Từ PL02</option>
+        </select>
+        <span id="totalLbl" style="font-size:13px;font-weight:bold;color:#1a7f37;"></span>
+        <span style="flex:1;"></span>
+        <button class="btn-gray" onclick="loadFromFile()">Mở JSON khác</button>
+        <button class="btn-green" onclick="saveKho()">Lưu kho_chu_thich.json</button>
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:42px">#</th>
+          <th>Nội dung chú thích</th>
+          <th style="width:120px">Nguồn</th>
+          <th style="width:180px">Nhóm thư mục</th>
+          <th style="width:65px">Lượt</th>
+          <th style="width:65px">Xóa</th>
+        </tr>
+      </thead>
+      <tbody id="tbodyKho"></tbody>
+    </table>
   </div>
 
-  <table>
-    <thead>
-      <tr>
-        <th style="width:42px">#</th>
-        <th>Nội dung chú thích</th>
-        <th style="width:120px">Nguồn</th>
-        <th style="width:180px">Nhóm thư mục</th>
-        <th style="width:70px">Lượt</th>
-        <th style="width:70px">Xóa</th>
-      </tr>
-    </thead>
-    <tbody id="tbody"></tbody>
-  </table>
+  <div id="tab2" class="tab-pane">
+    <div class="panel">
+      <div class="path">File dữ liệu: <code>{html.escape(str(cache_dir / 'anh_da_dung.json'))}</code></div>
+      <div class="row">
+        <input type="text" id="qUsed" placeholder="Tìm theo tên file, MD5, kỳ báo cáo..." oninput="renderUsed()" style="width:280px">
+        <span id="usedLbl" style="font-size:13px;font-weight:bold;color:#0969da;"></span>
+        <span style="flex:1;"></span>
+        <button class="btn-green" onclick="saveUsed()">Lưu anh_da_dung.json</button>
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:42px">#</th>
+          <th>Tên file ảnh</th>
+          <th style="width:250px">Mã MD5</th>
+          <th>Đã dùng trong kỳ báo cáo</th>
+          <th style="width:150px">Cập nhật lúc</th>
+          <th style="width:75px">Gỡ bỏ</th>
+        </tr>
+      </thead>
+      <tbody id="tbodyUsed"></tbody>
+    </table>
+  </div>
+
+  <div id="tab3" class="tab-pane">
+    <div class="panel">
+      <div class="row" style="margin-top:0;">
+        <select id="selIdx" onchange="renderIdx()" style="max-width:520px;flex:1;"></select>
+        <input type="text" id="qIdx" placeholder="Tìm tên file, thư mục con, chú thích..." oninput="renderIdx()" style="width:240px">
+      </div>
+      <div id="idxInfo" class="path" style="margin-top:8px;"></div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:42px">#</th>
+          <th style="width:84px">Ảnh</th>
+          <th style="width:180px">Thư mục con</th>
+          <th style="width:220px">Tên file</th>
+          <th>Chú thích đã gắn</th>
+          <th style="width:95px">Kích thước</th>
+        </tr>
+      </thead>
+      <tbody id="tbodyIdx"></tbody>
+    </table>
+  </div>
 
 <script>
 let DATA = {json.dumps(ds, ensure_ascii=False)};
+let USED = {json.dumps(da_dung_list, ensure_ascii=False)};
+const INDICES = {json.dumps(chi_muc_list, ensure_ascii=False)};
+
+function switchTab(id, btn) {{
+  document.querySelectorAll('.tab-pane').forEach(e => e.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(e => e.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+}}
 
 function norm(s) {{
   return (s || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -631,7 +740,7 @@ function addOne() {{
   if (!addItem(el.value, src, dir)) return alert('Chú thích này đã có trong kho.');
   el.value = '';
   document.getElementById('newDir').value = '';
-  render();
+  renderKho();
 }}
 
 function addBulk() {{
@@ -641,15 +750,13 @@ function addBulk() {{
   lines.forEach(l => {{ if (addItem(l, 'ngoai_pl02', '')) added++; }});
   box.value = '';
   alert(`Đã thêm ${{added}} chú thích mới (bỏ qua dòng trùng).`);
-  render();
+  renderKho();
 }}
 
-function removeAt(idx) {{
-  DATA.splice(idx, 1);
-  render();
-}}
+function removeAt(idx) {{ DATA.splice(idx, 1); renderKho(); }}
+function removeUsed(idx) {{ USED.splice(idx, 1); renderUsed(); }}
 
-function render() {{
+function renderKho() {{
   const q = norm(document.getElementById('q').value);
   const fSrc = document.getElementById('fSrc').value;
   const rows = [];
@@ -658,13 +765,14 @@ function render() {{
     if (q && !norm(x.noi_dung).includes(q) && !norm((x.thu_muc_mau || []).join(' ')).includes(q)) return;
     rows.push({{ x, idx }});
   }});
+  document.getElementById('cntT1').textContent = DATA.length;
   document.getElementById('totalLbl').textContent = `Tổng: ${{DATA.length}} chú thích (đang hiện: ${{rows.length}})`;
-  document.getElementById('tbody').innerHTML = rows.map((r, n) => `
+  document.getElementById('tbodyKho').innerHTML = rows.map((r, n) => `
     <tr>
       <td>${{n + 1}}</td>
       <td><input type="text" style="width:100%;box-sizing:border-box;" value="${{(r.x.noi_dung || '').replace(/"/g, '&quot;')}}" onchange="DATA[${{r.idx}}].noi_dung = this.value"></td>
       <td>
-        <select onchange="DATA[${{r.idx}}].nguon = this.value; render();">
+        <select onchange="DATA[${{r.idx}}].nguon = this.value; renderKho();">
           <option value="ngoai_pl02" ${{r.x.nguon === 'ngoai_pl02' ? 'selected' : ''}}>Ngoài PL02</option>
           <option value="pl02" ${{r.x.nguon === 'pl02' ? 'selected' : ''}}>Từ PL02</option>
         </select>
@@ -676,26 +784,69 @@ function render() {{
   `).join('');
 }}
 
-function buildPayload() {{
-  return JSON.stringify({{
-    cap_nhat_luc: new Date().toLocaleString('vi-VN'),
-    tong_chu_thich: DATA.length,
-    chu_thich: DATA
-  }}, null, 2);
+function renderUsed() {{
+  const q = norm(document.getElementById('qUsed').value);
+  const rows = [];
+  USED.forEach((x, idx) => {{
+    const hay = norm(`${{x.ten_file}} ${{x.md5}} ${{(x.ky_bao_cao || []).join(' ')}}`);
+    if (q && !hay.includes(q)) return;
+    rows.push({{ x, idx }});
+  }});
+  document.getElementById('cntT2').textContent = USED.length;
+  document.getElementById('usedLbl').textContent = `Tổng: ${{USED.length}} ảnh đã ghi nhận (đang hiện: ${{rows.length}})`;
+  document.getElementById('tbodyUsed').innerHTML = rows.map((r, n) => `
+    <tr>
+      <td>${{n + 1}}</td>
+      <td>${{r.x.ten_file || ''}}</td>
+      <td><code>${{r.x.md5 || ''}}</code></td>
+      <td>${{(r.x.ky_bao_cao || []).map(k => `<span class="badge">${{k}}</span>`).join(' ')}}</td>
+      <td>${{r.x.lan_cuoi || ''}}</td>
+      <td><button class="btn-red" onclick="removeUsed(${{r.idx}})">Gỡ</button></td>
+    </tr>
+  `).join('');
 }}
 
-async function saveDirect() {{
-  const text = buildPayload();
+function initIdxSelect() {{
+  const sel = document.getElementById('selIdx');
+  sel.innerHTML = INDICES.map((d, i) => `<option value="${{i}}">${{d.file_json}} — ${{d.tong_so_anh}} ảnh (${{d.thu_muc_goc}})</option>`).join('');
+  renderIdx();
+}}
+
+function renderIdx() {{
+  const i = parseInt(document.getElementById('selIdx').value || '0', 10);
+  const d = INDICES[i];
+  if (!d) {{
+    document.getElementById('idxInfo').textContent = 'Chưa có file chi_muc_anh_*.json nào.';
+    document.getElementById('tbodyIdx').innerHTML = '';
+    return;
+  }}
+  const q = norm(document.getElementById('qIdx').value);
+  const list = d.anh.filter(a => !q || norm(`${{a.ten_file}} ${{a.thu_muc_con}} ${{a.chu_thich}}`).includes(q));
+  const slice = list.slice(0, 120);
+  document.getElementById('idxInfo').innerHTML = `Thư mục gốc: <b>${{d.thu_muc_goc}}</b> | Cập nhật: ${{d.cap_nhat_luc}} | Đã gắn chú thích: <b>${{d.co_chu_thich}}/${{d.tong_so_anh}}</b> | Đang hiện: ${{slice.length}}/${{list.length}}`;
+  document.getElementById('tbodyIdx').innerHTML = slice.map((a, n) => `
+    <tr>
+      <td>${{n + 1}}</td>
+      <td>${{a.uri ? `<img class="thumb-mini" loading="lazy" src="${{a.uri}}" alt="">` : ''}}</td>
+      <td>${{a.thu_muc_con}}</td>
+      <td style="word-break:break-all;">${{a.ten_file}}</td>
+      <td>${{a.chu_thich || '<span style="color:#888">(chưa gắn)</span>'}}</td>
+      <td>${{a.rong_px}}x${{a.cao_px}}</td>
+    </tr>
+  `).join('');
+}}
+
+async function saveJsonFile(filename, text) {{
   if (window.showSaveFilePicker) {{
     try {{
       const handle = await window.showSaveFilePicker({{
-        suggestedName: 'kho_chu_thich.json',
+        suggestedName: filename,
         types: [{{ description: 'JSON', accept: {{ 'application/json': ['.json'] }} }}]
       }});
       const w = await handle.createWritable();
       await w.write(text);
       await w.close();
-      alert('Đã lưu xong kho_chu_thich.json!');
+      alert(`Đã lưu xong ${{filename}}!`);
       return;
     }} catch (e) {{
       if (e.name === 'AbortError') return;
@@ -704,8 +855,20 @@ async function saveDirect() {{
   const blob = new Blob([text], {{ type: 'application/json;charset=utf-8' }});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'kho_chu_thich.json';
+  a.download = filename;
   a.click();
+}}
+
+function saveKho() {{
+  const text = JSON.stringify({{ cap_nhat_luc: new Date().toLocaleString('vi-VN'), tong_chu_thich: DATA.length, chu_thich: DATA }}, null, 2);
+  saveJsonFile('kho_chu_thich.json', text);
+}}
+
+function saveUsed() {{
+  const obj = {{}};
+  USED.forEach(x => {{ if (x.md5) obj[x.md5] = {{ ten_file: x.ten_file, ky_bao_cao: x.ky_bao_cao || [], lan_cuoi: x.lan_cuoi || '' }}; }});
+  const text = JSON.stringify({{ cap_nhat_luc: new Date().toLocaleString('vi-VN'), tong_anh_da_dung: Object.keys(obj).length, anh: obj }}, null, 2);
+  saveJsonFile('anh_da_dung.json', text);
 }}
 
 function loadFromFile() {{
@@ -717,12 +880,14 @@ function loadFromFile() {{
     if (!f) return;
     const obj = JSON.parse(await f.text());
     DATA = Array.isArray(obj) ? obj : (obj.chu_thich || []);
-    render();
+    renderKho();
   }};
   inp.click();
 }}
 
-render();
+renderKho();
+renderUsed();
+initIdxSelect();
 </script>
 </body>
 </html>
@@ -1112,20 +1277,63 @@ def nhap_kho_chu_thich_tu_json(tep_json: Path | str) -> int:
 
 
 def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
-    """Xuất trang HTML quản lý riêng kho chú thích dùng chung cho mọi công trình."""
+    """Xuất trang HTML tích hợp quản lý toàn bộ cache: kho chú thích, ảnh đã dùng và chỉ mục thư mục ảnh."""
     tep_kho = _tep_kho_chu_thich()
-    out = Path(tep_html).resolve() if tep_html else tep_kho.parent / "QuanLy_KhoChuThich.html"
+    cache_dir = tep_kho.parent
+    out = Path(tep_html).resolve() if tep_html else cache_dir / "QuanLy_KhoChuThich.html"
+
     ds = doc_kho_chu_thich()
+    da_dung_dict = doc_anh_da_dung()
+    da_dung_list = [{"md5": k, **v} for k, v in da_dung_dict.items()]
+
+    chi_muc_list = []
+    for f in sorted(cache_dir.glob("chi_muc_anh_*.json")):
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        anh_items = []
+        co_ct = 0
+        for a in d.get("anh", []):
+            ct = (a.get("chu_thich") or "").strip()
+            if ct:
+                co_ct += 1
+            duong_dan = a.get("duong_dan", "")
+            try:
+                uri = Path(duong_dan).as_uri() if duong_dan else ""
+            except Exception:
+                uri = ""
+            anh_items.append({
+                "ten_file": a.get("ten_file", ""),
+                "thu_muc_con": a.get("thu_muc_con", "."),
+                "chu_thich": ct,
+                "rong_px": a.get("rong_px", 0),
+                "cao_px": a.get("cao_px", 0),
+                "uri": uri,
+            })
+        chi_muc_list.append({
+            "file_json": f.name,
+            "thu_muc_goc": d.get("thu_muc_goc", ""),
+            "cap_nhat_luc": d.get("cap_nhat_luc", ""),
+            "tong_so_anh": len(anh_items),
+            "co_chu_thich": co_ct,
+            "anh": anh_items,
+        })
 
     noi_dung = f"""<!DOCTYPE html>
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<title>Quản lý Kho Chú Thích Dùng Chung</title>
+<title>Quản lý Bộ nhớ đệm & Kho Chú Thích</title>
 <style>
-  body {{ font-family: Arial, sans-serif; margin: 20px auto; max-width: 1050px; background: #f5f7fa; color: #1f2328; }}
+  body {{ font-family: Arial, sans-serif; margin: 18px auto; max-width: 1120px; background: #f5f7fa; color: #1f2328; }}
+  .tabs {{ display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }}
+  .tab-btn {{ padding: 9px 15px; border: 1px solid #d0d7de; background: #fff; border-radius: 7px; cursor: pointer; font-weight: bold; font-size: 13px; color: #24292f; }}
+  .tab-btn.active {{ background: #0969da; color: #fff; border-color: #0969da; }}
+  .tab-pane {{ display: none; }}
+  .tab-pane.active {{ display: block; }}
   .panel {{ background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.05); }}
-  h1 {{ font-size: 20px; margin: 0 0 6px; }}
+  h1 {{ font-size: 20px; margin: 0 0 4px; }}
   .path {{ font-size: 12px; color: #57606a; word-break: break-all; }}
   .row {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }}
   input[type=text], select, textarea {{ padding: 7px 9px; border: 1px solid #bbb; border-radius: 5px; font-size: 13px; font-family: inherit; }}
@@ -1138,64 +1346,130 @@ def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
   table {{ width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; border: 1px solid #d0d7de; }}
   th, td {{ border-bottom: 1px solid #e5e7eb; padding: 8px 10px; text-align: left; font-size: 13px; vertical-align: middle; }}
   th {{ background: #f6f8fa; font-weight: bold; }}
-  .badge {{ display: inline-block; padding: 2px 7px; border-radius: 12px; font-size: 11px; font-weight: bold; }}
-  .b-ngoai {{ background: #ddf4ff; color: #0969da; }}
-  .b-pl02 {{ background: #dafbe1; color: #1a7f37; }}
+  .badge {{ display: inline-block; padding: 2px 7px; border-radius: 12px; font-size: 11px; font-weight: bold; background: #ddf4ff; color: #0969da; margin: 1px; }}
+  .thumb-mini {{ width: 72px; height: 54px; object-fit: cover; border-radius: 4px; border: 1px solid #d0d7de; background: #f0f2f5; }}
 </style>
 </head>
 <body>
   <div class="panel">
-    <h1>Kho chú thích dùng chung cho mọi công trình</h1>
-    <div class="path">File kho dữ liệu: <code>{html.escape(str(tep_kho))}</code></div>
-    <div class="row">
-      <input type="text" id="newText" placeholder="Nhập chú thích mới (vd: Đổ bê tông đài móng khu nhà ăn)..." style="flex:1;min-width:260px">
-      <select id="newSrc">
-        <option value="ngoai_pl02">Ngoài PL02</option>
-        <option value="pl02">Từ PL02</option>
-      </select>
-      <input type="text" id="newDir" placeholder="Nhóm thư mục gợi ý (tùy chọn)" style="width:200px">
-      <button class="btn-primary" onclick="addOne()">+ Thêm 1 chú thích</button>
-    </div>
-    <details style="margin-top:10px;">
-      <summary style="cursor:pointer;font-size:13px;font-weight:bold;color:#0969da;">+ Nhập nhanh nhiều dòng cùng lúc</summary>
-      <div style="margin-top:8px;">
-        <textarea id="bulkText" rows="4" placeholder="Dán danh sách chú thích (mỗi dòng 1 câu)..."></textarea>
-        <div class="row"><button class="btn-primary" onclick="addBulk()">Thêm tất cả các dòng trên</button></div>
+    <h1>Quản lý Bộ nhớ đệm & Kho Chú Thích Dùng Chung</h1>
+    <div class="path">Thư mục cache: <code>{html.escape(str(cache_dir))}</code></div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('tab1', this)">1. Kho chú thích (<span id="cntT1">{len(ds)}</span>)</button>
+    <button class="tab-btn" onclick="switchTab('tab2', this)">2. Ảnh đã dùng chống trùng kỳ (<span id="cntT2">{len(da_dung_list)}</span>)</button>
+    <button class="tab-btn" onclick="switchTab('tab3', this)">3. Chỉ mục thư mục ảnh ({len(chi_muc_list)} thư mục)</button>
+  </div>
+
+  <div id="tab1" class="tab-pane active">
+    <div class="panel">
+      <div class="path">File dữ liệu: <code>{html.escape(str(tep_kho))}</code></div>
+      <div class="row">
+        <input type="text" id="newText" placeholder="Nhập chú thích mới..." style="flex:1;min-width:260px">
+        <select id="newSrc">
+          <option value="ngoai_pl02">Ngoài PL02</option>
+          <option value="pl02">Từ PL02</option>
+        </select>
+        <input type="text" id="newDir" placeholder="Nhóm thư mục gợi ý (tùy chọn)" style="width:200px">
+        <button class="btn-primary" onclick="addOne()">+ Thêm 1 chú thích</button>
       </div>
-    </details>
-  </div>
-
-  <div class="panel">
-    <div class="row" style="margin-top:0;">
-      <input type="text" id="q" placeholder="Tìm nhanh chú thích..." oninput="render()" style="width:240px">
-      <select id="fSrc" onchange="render()">
-        <option value="ALL">-- Tất cả nguồn --</option>
-        <option value="ngoai_pl02">Ngoài PL02</option>
-        <option value="pl02">Từ PL02</option>
-      </select>
-      <span id="totalLbl" style="font-size:13px;font-weight:bold;color:#1a7f37;"></span>
-      <span style="flex:1;"></span>
-      <button class="btn-gray" onclick="loadFromFile()">Mở file JSON khác</button>
-      <button class="btn-green" onclick="saveDirect()">Lưu vào kho_chu_thich.json</button>
+      <details style="margin-top:10px;">
+        <summary style="cursor:pointer;font-size:13px;font-weight:bold;color:#0969da;">+ Nhập nhanh nhiều dòng cùng lúc</summary>
+        <div style="margin-top:8px;">
+          <textarea id="bulkText" rows="4" placeholder="Dán danh sách chú thích (mỗi dòng 1 câu)..."></textarea>
+          <div class="row"><button class="btn-primary" onclick="addBulk()">Thêm tất cả các dòng trên</button></div>
+        </div>
+      </details>
     </div>
+    <div class="panel">
+      <div class="row" style="margin-top:0;">
+        <input type="text" id="q" placeholder="Tìm nhanh chú thích..." oninput="renderKho()" style="width:240px">
+        <select id="fSrc" onchange="renderKho()">
+          <option value="ALL">-- Tất cả nguồn --</option>
+          <option value="ngoai_pl02">Ngoài PL02</option>
+          <option value="pl02">Từ PL02</option>
+        </select>
+        <span id="totalLbl" style="font-size:13px;font-weight:bold;color:#1a7f37;"></span>
+        <span style="flex:1;"></span>
+        <button class="btn-gray" onclick="loadFromFile()">Mở JSON khác</button>
+        <button class="btn-green" onclick="saveKho()">Lưu kho_chu_thich.json</button>
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:42px">#</th>
+          <th>Nội dung chú thích</th>
+          <th style="width:120px">Nguồn</th>
+          <th style="width:180px">Nhóm thư mục</th>
+          <th style="width:65px">Lượt</th>
+          <th style="width:65px">Xóa</th>
+        </tr>
+      </thead>
+      <tbody id="tbodyKho"></tbody>
+    </table>
   </div>
 
-  <table>
-    <thead>
-      <tr>
-        <th style="width:42px">#</th>
-        <th>Nội dung chú thích</th>
-        <th style="width:120px">Nguồn</th>
-        <th style="width:180px">Nhóm thư mục</th>
-        <th style="width:70px">Lượt</th>
-        <th style="width:70px">Xóa</th>
-      </tr>
-    </thead>
-    <tbody id="tbody"></tbody>
-  </table>
+  <div id="tab2" class="tab-pane">
+    <div class="panel">
+      <div class="path">File dữ liệu: <code>{html.escape(str(cache_dir / 'anh_da_dung.json'))}</code></div>
+      <div class="row">
+        <input type="text" id="qUsed" placeholder="Tìm theo tên file, MD5, kỳ báo cáo..." oninput="renderUsed()" style="width:280px">
+        <span id="usedLbl" style="font-size:13px;font-weight:bold;color:#0969da;"></span>
+        <span style="flex:1;"></span>
+        <button class="btn-green" onclick="saveUsed()">Lưu anh_da_dung.json</button>
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:42px">#</th>
+          <th>Tên file ảnh</th>
+          <th style="width:250px">Mã MD5</th>
+          <th>Đã dùng trong kỳ báo cáo</th>
+          <th style="width:150px">Cập nhật lúc</th>
+          <th style="width:75px">Gỡ bỏ</th>
+        </tr>
+      </thead>
+      <tbody id="tbodyUsed"></tbody>
+    </table>
+  </div>
+
+  <div id="tab3" class="tab-pane">
+    <div class="panel">
+      <div class="row" style="margin-top:0;">
+        <select id="selIdx" onchange="renderIdx()" style="max-width:520px;flex:1;"></select>
+        <input type="text" id="qIdx" placeholder="Tìm tên file, thư mục con, chú thích..." oninput="renderIdx()" style="width:240px">
+      </div>
+      <div id="idxInfo" class="path" style="margin-top:8px;"></div>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:42px">#</th>
+          <th style="width:84px">Ảnh</th>
+          <th style="width:180px">Thư mục con</th>
+          <th style="width:220px">Tên file</th>
+          <th>Chú thích đã gắn</th>
+          <th style="width:95px">Kích thước</th>
+        </tr>
+      </thead>
+      <tbody id="tbodyIdx"></tbody>
+    </table>
+  </div>
 
 <script>
 let DATA = {json.dumps(ds, ensure_ascii=False)};
+let USED = {json.dumps(da_dung_list, ensure_ascii=False)};
+const INDICES = {json.dumps(chi_muc_list, ensure_ascii=False)};
+
+function switchTab(id, btn) {{
+  document.querySelectorAll('.tab-pane').forEach(e => e.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(e => e.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+}}
 
 function norm(s) {{
   return (s || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -1224,7 +1498,7 @@ function addOne() {{
   if (!addItem(el.value, src, dir)) return alert('Chú thích này đã có trong kho.');
   el.value = '';
   document.getElementById('newDir').value = '';
-  render();
+  renderKho();
 }}
 
 function addBulk() {{
@@ -1234,15 +1508,13 @@ function addBulk() {{
   lines.forEach(l => {{ if (addItem(l, 'ngoai_pl02', '')) added++; }});
   box.value = '';
   alert(`Đã thêm ${{added}} chú thích mới (bỏ qua dòng trùng).`);
-  render();
+  renderKho();
 }}
 
-function removeAt(idx) {{
-  DATA.splice(idx, 1);
-  render();
-}}
+function removeAt(idx) {{ DATA.splice(idx, 1); renderKho(); }}
+function removeUsed(idx) {{ USED.splice(idx, 1); renderUsed(); }}
 
-function render() {{
+function renderKho() {{
   const q = norm(document.getElementById('q').value);
   const fSrc = document.getElementById('fSrc').value;
   const rows = [];
@@ -1251,13 +1523,14 @@ function render() {{
     if (q && !norm(x.noi_dung).includes(q) && !norm((x.thu_muc_mau || []).join(' ')).includes(q)) return;
     rows.push({{ x, idx }});
   }});
+  document.getElementById('cntT1').textContent = DATA.length;
   document.getElementById('totalLbl').textContent = `Tổng: ${{DATA.length}} chú thích (đang hiện: ${{rows.length}})`;
-  document.getElementById('tbody').innerHTML = rows.map((r, n) => `
+  document.getElementById('tbodyKho').innerHTML = rows.map((r, n) => `
     <tr>
       <td>${{n + 1}}</td>
       <td><input type="text" style="width:100%;box-sizing:border-box;" value="${{(r.x.noi_dung || '').replace(/"/g, '&quot;')}}" onchange="DATA[${{r.idx}}].noi_dung = this.value"></td>
       <td>
-        <select onchange="DATA[${{r.idx}}].nguon = this.value; render();">
+        <select onchange="DATA[${{r.idx}}].nguon = this.value; renderKho();">
           <option value="ngoai_pl02" ${{r.x.nguon === 'ngoai_pl02' ? 'selected' : ''}}>Ngoài PL02</option>
           <option value="pl02" ${{r.x.nguon === 'pl02' ? 'selected' : ''}}>Từ PL02</option>
         </select>
@@ -1269,26 +1542,69 @@ function render() {{
   `).join('');
 }}
 
-function buildPayload() {{
-  return JSON.stringify({{
-    cap_nhat_luc: new Date().toLocaleString('vi-VN'),
-    tong_chu_thich: DATA.length,
-    chu_thich: DATA
-  }}, null, 2);
+function renderUsed() {{
+  const q = norm(document.getElementById('qUsed').value);
+  const rows = [];
+  USED.forEach((x, idx) => {{
+    const hay = norm(`${{x.ten_file}} ${{x.md5}} ${{(x.ky_bao_cao || []).join(' ')}}`);
+    if (q && !hay.includes(q)) return;
+    rows.push({{ x, idx }});
+  }});
+  document.getElementById('cntT2').textContent = USED.length;
+  document.getElementById('usedLbl').textContent = `Tổng: ${{USED.length}} ảnh đã ghi nhận (đang hiện: ${{rows.length}})`;
+  document.getElementById('tbodyUsed').innerHTML = rows.map((r, n) => `
+    <tr>
+      <td>${{n + 1}}</td>
+      <td>${{r.x.ten_file || ''}}</td>
+      <td><code>${{r.x.md5 || ''}}</code></td>
+      <td>${{(r.x.ky_bao_cao || []).map(k => `<span class="badge">${{k}}</span>`).join(' ')}}</td>
+      <td>${{r.x.lan_cuoi || ''}}</td>
+      <td><button class="btn-red" onclick="removeUsed(${{r.idx}})">Gỡ</button></td>
+    </tr>
+  `).join('');
 }}
 
-async function saveDirect() {{
-  const text = buildPayload();
+function initIdxSelect() {{
+  const sel = document.getElementById('selIdx');
+  sel.innerHTML = INDICES.map((d, i) => `<option value="${{i}}">${{d.file_json}} — ${{d.tong_so_anh}} ảnh (${{d.thu_muc_goc}})</option>`).join('');
+  renderIdx();
+}}
+
+function renderIdx() {{
+  const i = parseInt(document.getElementById('selIdx').value || '0', 10);
+  const d = INDICES[i];
+  if (!d) {{
+    document.getElementById('idxInfo').textContent = 'Chưa có file chi_muc_anh_*.json nào.';
+    document.getElementById('tbodyIdx').innerHTML = '';
+    return;
+  }}
+  const q = norm(document.getElementById('qIdx').value);
+  const list = d.anh.filter(a => !q || norm(`${{a.ten_file}} ${{a.thu_muc_con}} ${{a.chu_thich}}`).includes(q));
+  const slice = list.slice(0, 120);
+  document.getElementById('idxInfo').innerHTML = `Thư mục gốc: <b>${{d.thu_muc_goc}}</b> | Cập nhật: ${{d.cap_nhat_luc}} | Đã gắn chú thích: <b>${{d.co_chu_thich}}/${{d.tong_so_anh}}</b> | Đang hiện: ${{slice.length}}/${{list.length}}`;
+  document.getElementById('tbodyIdx').innerHTML = slice.map((a, n) => `
+    <tr>
+      <td>${{n + 1}}</td>
+      <td>${{a.uri ? `<img class="thumb-mini" loading="lazy" src="${{a.uri}}" alt="">` : ''}}</td>
+      <td>${{a.thu_muc_con}}</td>
+      <td style="word-break:break-all;">${{a.ten_file}}</td>
+      <td>${{a.chu_thich || '<span style="color:#888">(chưa gắn)</span>'}}</td>
+      <td>${{a.rong_px}}x${{a.cao_px}}</td>
+    </tr>
+  `).join('');
+}}
+
+async function saveJsonFile(filename, text) {{
   if (window.showSaveFilePicker) {{
     try {{
       const handle = await window.showSaveFilePicker({{
-        suggestedName: 'kho_chu_thich.json',
+        suggestedName: filename,
         types: [{{ description: 'JSON', accept: {{ 'application/json': ['.json'] }} }}]
       }});
       const w = await handle.createWritable();
       await w.write(text);
       await w.close();
-      alert('Đã lưu xong kho_chu_thich.json!');
+      alert(`Đã lưu xong ${{filename}}!`);
       return;
     }} catch (e) {{
       if (e.name === 'AbortError') return;
@@ -1297,8 +1613,20 @@ async function saveDirect() {{
   const blob = new Blob([text], {{ type: 'application/json;charset=utf-8' }});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'kho_chu_thich.json';
+  a.download = filename;
   a.click();
+}}
+
+function saveKho() {{
+  const text = JSON.stringify({{ cap_nhat_luc: new Date().toLocaleString('vi-VN'), tong_chu_thich: DATA.length, chu_thich: DATA }}, null, 2);
+  saveJsonFile('kho_chu_thich.json', text);
+}}
+
+function saveUsed() {{
+  const obj = {{}};
+  USED.forEach(x => {{ if (x.md5) obj[x.md5] = {{ ten_file: x.ten_file, ky_bao_cao: x.ky_bao_cao || [], lan_cuoi: x.lan_cuoi || '' }}; }});
+  const text = JSON.stringify({{ cap_nhat_luc: new Date().toLocaleString('vi-VN'), tong_anh_da_dung: Object.keys(obj).length, anh: obj }}, null, 2);
+  saveJsonFile('anh_da_dung.json', text);
 }}
 
 function loadFromFile() {{
@@ -1310,12 +1638,14 @@ function loadFromFile() {{
     if (!f) return;
     const obj = JSON.parse(await f.text());
     DATA = Array.isArray(obj) ? obj : (obj.chu_thich || []);
-    render();
+    renderKho();
   }};
   inp.click();
 }}
 
-render();
+renderKho();
+renderUsed();
+initIdxSelect();
 </script>
 </body>
 </html>
