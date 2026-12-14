@@ -578,7 +578,7 @@ def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
 <meta charset="utf-8">
 <title>Quản lý Bộ nhớ đệm & Kho Chú Thích</title>
 <style>
-  body {{ font-family: Arial, sans-serif; margin: 18px auto; max-width: 1120px; background: #f5f7fa; color: #1f2328; }}
+  body {{ font-family: Arial, sans-serif; margin: 18px auto; max-width: 1360px; background: #f5f7fa; color: #1f2328; }}
   .tabs {{ display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }}
   .tab-btn {{ padding: 9px 15px; border: 1px solid #d0d7de; background: #fff; border-radius: 7px; cursor: pointer; font-weight: bold; font-size: 13px; color: #24292f; }}
   .tab-btn.active {{ background: #0969da; color: #fff; border-color: #0969da; }}
@@ -599,7 +599,9 @@ def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
   th, td {{ border-bottom: 1px solid #e5e7eb; padding: 8px 10px; text-align: left; font-size: 13px; vertical-align: middle; }}
   th {{ background: #f6f8fa; font-weight: bold; }}
   .badge {{ display: inline-block; padding: 2px 7px; border-radius: 12px; font-size: 11px; font-weight: bold; background: #ddf4ff; color: #0969da; margin: 1px; }}
-  .thumb-mini {{ width: 72px; height: 54px; object-fit: cover; border-radius: 4px; border: 1px solid #d0d7de; background: #f0f2f5; }}
+  .thumb-mini {{ width: 240px; height: 180px; object-fit: contain; border-radius: 6px; border: 1px solid #d0d7de; background: #f0f2f5; cursor: zoom-in; display: block; }}
+  .lightbox {{ display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.82); z-index: 999; align-items: center; justify-content: center; cursor: zoom-out; }}
+  .lightbox img {{ max-width: 92vw; max-height: 92vh; border-radius: 6px; box-shadow: 0 8px 32px rgba(0,0,0,0.5); }}
 </style>
 </head>
 <body>
@@ -712,11 +714,11 @@ def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
       <thead>
         <tr>
           <th style="width:42px">#</th>
-          <th style="width:84px">Ảnh</th>
-          <th style="width:180px">Thư mục con</th>
-          <th style="width:220px">Tên file</th>
+          <th style="width:255px">Ảnh (bấm để phóng to)</th>
+          <th style="width:150px">Thư mục con</th>
+          <th style="width:190px">Tên file</th>
           <th>Chú thích đã gắn</th>
-          <th style="width:95px">Kích thước</th>
+          <th style="width:90px">Kích thước</th>
         </tr>
       </thead>
       <tbody id="tbodyIdx"></tbody>
@@ -895,7 +897,7 @@ function renderIdx() {{
   document.getElementById('tbodyIdx').innerHTML = slice.map((p, n) => `
     <tr>
       <td>${{n + 1}}</td>
-      <td>${{p.a.uri ? `<img class="thumb-mini" loading="lazy" src="${{p.a.uri}}" alt="">` : ''}}</td>
+      <td>${{p.a.uri ? `<img class="thumb-mini" loading="lazy" src="${{p.a.uri}}" alt="" onclick="openZoom(this.src)">` : ''}}</td>
       <td>${{p.a.thu_muc_con}}</td>
       <td style="word-break:break-all;">${{p.a.ten_file}}</td>
       <td>
@@ -1046,7 +1048,13 @@ function loadFromFile() {{
 renderKho();
 renderUsed();
 initIdxSelect();
+function openZoom(src) {{
+  const lb = document.getElementById('lightbox');
+  document.getElementById('lbImg').src = src;
+  lb.style.display = 'flex';
+}}
 </script>
+<div id="lightbox" class="lightbox" onclick="this.style.display='none'"><img id="lbImg" src="" alt=""></div>
 </body>
 </html>
 """
@@ -1494,7 +1502,7 @@ def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
 <meta charset="utf-8">
 <title>Quản lý Bộ nhớ đệm & Kho Chú Thích</title>
 <style>
-  body {{ font-family: Arial, sans-serif; margin: 18px auto; max-width: 1120px; background: #f5f7fa; color: #1f2328; }}
+  body {{ font-family: Arial, sans-serif; margin: 18px auto; max-width: 1360px; background: #f5f7fa; color: #1f2328; }}
   .tabs {{ display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }}
   .tab-btn {{ padding: 9px 15px; border: 1px solid #d0d7de; background: #fff; border-radius: 7px; cursor: pointer; font-weight: bold; font-size: 13px; color: #24292f; }}
   .tab-btn.active {{ background: #0969da; color: #fff; border-color: #0969da; }}
@@ -1515,7 +1523,9 @@ def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
   th, td {{ border-bottom: 1px solid #e5e7eb; padding: 8px 10px; text-align: left; font-size: 13px; vertical-align: middle; }}
   th {{ background: #f6f8fa; font-weight: bold; }}
   .badge {{ display: inline-block; padding: 2px 7px; border-radius: 12px; font-size: 11px; font-weight: bold; background: #ddf4ff; color: #0969da; margin: 1px; }}
-  .thumb-mini {{ width: 72px; height: 54px; object-fit: cover; border-radius: 4px; border: 1px solid #d0d7de; background: #f0f2f5; }}
+  .thumb-mini {{ width: 240px; height: 180px; object-fit: contain; border-radius: 6px; border: 1px solid #d0d7de; background: #f0f2f5; cursor: zoom-in; display: block; }}
+  .lightbox {{ display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.82); z-index: 999; align-items: center; justify-content: center; cursor: zoom-out; }}
+  .lightbox img {{ max-width: 92vw; max-height: 92vh; border-radius: 6px; box-shadow: 0 8px 32px rgba(0,0,0,0.5); }}
 </style>
 </head>
 <body>
@@ -1628,11 +1638,11 @@ def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
       <thead>
         <tr>
           <th style="width:42px">#</th>
-          <th style="width:84px">Ảnh</th>
-          <th style="width:180px">Thư mục con</th>
-          <th style="width:220px">Tên file</th>
+          <th style="width:255px">Ảnh (bấm để phóng to)</th>
+          <th style="width:150px">Thư mục con</th>
+          <th style="width:190px">Tên file</th>
           <th>Chú thích đã gắn</th>
-          <th style="width:95px">Kích thước</th>
+          <th style="width:90px">Kích thước</th>
         </tr>
       </thead>
       <tbody id="tbodyIdx"></tbody>
@@ -1811,7 +1821,7 @@ function renderIdx() {{
   document.getElementById('tbodyIdx').innerHTML = slice.map((p, n) => `
     <tr>
       <td>${{n + 1}}</td>
-      <td>${{p.a.uri ? `<img class="thumb-mini" loading="lazy" src="${{p.a.uri}}" alt="">` : ''}}</td>
+      <td>${{p.a.uri ? `<img class="thumb-mini" loading="lazy" src="${{p.a.uri}}" alt="" onclick="openZoom(this.src)">` : ''}}</td>
       <td>${{p.a.thu_muc_con}}</td>
       <td style="word-break:break-all;">${{p.a.ten_file}}</td>
       <td>
@@ -1962,7 +1972,13 @@ function loadFromFile() {{
 renderKho();
 renderUsed();
 initIdxSelect();
+function openZoom(src) {{
+  const lb = document.getElementById('lightbox');
+  document.getElementById('lbImg').src = src;
+  lb.style.display = 'flex';
+}}
 </script>
+<div id="lightbox" class="lightbox" onclick="this.style.display='none'"><img id="lbImg" src="" alt=""></div>
 </body>
 </html>
 """
