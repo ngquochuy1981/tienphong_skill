@@ -528,6 +528,16 @@ def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
     da_dung_dict = doc_anh_da_dung()
     da_dung_list = [{"md5": k, **v} for k, v in da_dung_dict.items()]
 
+    pl02_keys = {_chuan_hoa_text(x.get("noi_dung", "")) for x in ds if x.get("nguon") == "pl02"}
+    dropdown_map: dict[str, str] = {}
+    for x in ds:
+        if x.get("nguon") == "pl02":
+            continue
+        ct = (x.get("noi_dung") or "").strip()
+        k = _chuan_hoa_text(ct)
+        if ct and k and k not in dropdown_map:
+            dropdown_map[k] = ct
+
     chi_muc_list = []
     for f in sorted(cache_dir.glob("chi_muc_anh_*.json")):
         try:
@@ -540,6 +550,9 @@ def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
             ct = (a.get("chu_thich") or "").strip()
             if ct:
                 co_ct += 1
+                k = _chuan_hoa_text(ct)
+                if k and k not in pl02_keys and k not in dropdown_map:
+                    dropdown_map[k] = ct
             duong_dan = a.get("duong_dan", "")
             try:
                 uri = Path(duong_dan).as_uri() if duong_dan else ""
@@ -557,6 +570,7 @@ def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
             "co_chu_thich": co_ct,
             "anh": anh_items,
         })
+    chu_thich_so_xuong = sorted(dropdown_map.values(), key=_chuan_hoa_text)
 
     noi_dung = f"""<!DOCTYPE html>
 <html lang="vi">
@@ -683,10 +697,14 @@ def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
         <input type="text" id="qIdx" placeholder="Tìm tên file, chú thích..." oninput="renderIdx()" style="width:200px">
       </div>
       <div class="row">
-        <input type="text" id="batchIdxCap" list="khoOptions" placeholder="Nhập hoặc chọn chú thích để gán hàng loạt cho nhóm đang lọc..." style="flex:1;min-width:260px">
+        <select id="batchIdxSel" onchange="if(this.value) document.getElementById('batchIdxCap').value = this.value" style="max-width:340px;flex:1;"></select>
+        <input type="text" id="batchIdxCap" list="khoOptions" placeholder="Hoặc gõ chú thích mới để gán hàng loạt..." style="flex:1;min-width:220px">
         <button class="btn-primary" onclick="batchAssignIdx()">Gán hàng loạt đang lọc</button>
         <button class="btn-red" style="padding:7px 13px;font-size:13px;" onclick="batchClearIdx()">Xóa chú thích đang lọc</button>
+      </div>
+      <div class="row">
         <button class="btn-green" onclick="saveCurrentIdx()">Lưu file chi_muc_anh_*.json</button>
+        <button class="btn-primary" onclick="saveNewKhoFromIdx()">Lưu các chú thích đã chọn thành kho mới (kho_chu_thich.json)</button>
       </div>
       <div id="idxInfo" class="path" style="margin-top:8px;"></div>
     </div>
@@ -709,6 +727,7 @@ def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
 let DATA = {json.dumps(ds, ensure_ascii=False)};
 let USED = {json.dumps(da_dung_list, ensure_ascii=False)};
 const INDICES = {json.dumps(chi_muc_list, ensure_ascii=False)};
+let DROPDOWN_LIST = {json.dumps(chu_thich_so_xuong, ensure_ascii=False)};
 
 function switchTab(id, btn) {{
   document.querySelectorAll('.tab-pane').forEach(e => e.classList.remove('active'));
@@ -817,7 +836,19 @@ function initIdxSelect() {{
 }}
 
 function syncKhoDatalist() {{
-  document.getElementById('khoOptions').innerHTML = DATA.map(x => `<option value="${{(x.noi_dung || '').replace(/"/g, '&quot;')}}">`).join('');
+  DATA.forEach(x => {{
+    if (x.nguon !== 'pl02' && x.noi_dung && !DROPDOWN_LIST.some(c => norm(c) === norm(x.noi_dung))) {{
+      DROPDOWN_LIST.push(x.noi_dung.trim());
+    }}
+  }});
+  document.getElementById('khoOptions').innerHTML = DROPDOWN_LIST.map(c => `<option value="${{c.replace(/"/g, '&quot;')}}">`).join('');
+  const bSel = document.getElementById('batchIdxSel');
+  if (bSel) {{
+    const cur = bSel.value;
+    bSel.innerHTML = `<option value="">-- Chọn từ ${{DROPDOWN_LIST.length}} chú thích đã ghi (không gồm PL02) --</option>` +
+      DROPDOWN_LIST.map(c => `<option value="${{c.replace(/"/g, '&quot;')}}">${{c}}</option>`).join('');
+    bSel.value = cur;
+  }}
 }}
 
 function onSelectIndexFile() {{
@@ -867,21 +898,62 @@ function renderIdx() {{
       <td>${{p.a.uri ? `<img class="thumb-mini" loading="lazy" src="${{p.a.uri}}" alt="">` : ''}}</td>
       <td>${{p.a.thu_muc_con}}</td>
       <td style="word-break:break-all;">${{p.a.ten_file}}</td>
-      <td><input type="text" list="khoOptions" style="width:100%;box-sizing:border-box;" value="${{(p.a.chu_thich || '').replace(/"/g, '&quot;')}}" onchange="setIdxCaption(${{p.idx}}, this.value)"></td>
+      <td>
+        <select style="width:100%;box-sizing:border-box;margin-bottom:4px;" onchange="if(this.value) setIdxCaption(${{p.idx}}, this.value, true)">
+          <option value="">-- Chọn chú thích sổ xuống (${{DROPDOWN_LIST.length}} mẫu) --</option>
+          ${{DROPDOWN_LIST.map(c => `<option value="${{c.replace(/"/g, '&quot;')}}" ${{p.a.chu_thich === c ? 'selected' : ''}}>${{c}}</option>`).join('')}}
+        </select>
+        <input type="text" list="khoOptions" style="width:100%;box-sizing:border-box;" placeholder="Hoặc gõ chú thích mới..." value="${{(p.a.chu_thich || '').replace(/"/g, '&quot;')}}" onchange="setIdxCaption(${{p.idx}}, this.value, false)">
+      </td>
       <td>${{p.a.rong_px}}x${{p.a.cao_px}}</td>
     </tr>
   `).join('');
 }}
 
-function setIdxCaption(idx, val) {{
+function setIdxCaption(idx, val, rerender) {{
   const i = parseInt(document.getElementById('selIdx').value || '0', 10);
   const d = INDICES[i];
   if (!d) return;
-  d.anh[idx].chu_thich = val.trim();
-  if (val.trim()) addItem(val.trim(), 'ngoai_pl02', d.anh[idx].thu_muc_con || '');
+  const sach = val.trim();
+  d.anh[idx].chu_thich = sach;
+  if (sach) {{
+    if (!DROPDOWN_LIST.some(c => norm(c) === norm(sach))) DROPDOWN_LIST.push(sach);
+    addItem(sach, 'ngoai_pl02', d.anh[idx].thu_muc_con || '');
+  }}
   renderKho();
-  d.co_chu_thich = d.anh.filter(a => (a.chu_thich || '').trim()).length;
-  document.getElementById('idxInfo').innerHTML = `Thư mục gốc: <b>${{d.thu_muc_goc}}</b> | Đã gắn chú thích: <b>${{d.co_chu_thich}}/${{d.tong_so_anh}}</b>`;
+  if (rerender) renderIdx();
+  else {{
+    d.co_chu_thich = d.anh.filter(a => (a.chu_thich || '').trim()).length;
+    document.getElementById('idxInfo').innerHTML = `Thư mục gốc: <b>${{d.thu_muc_goc}}</b> | Đã gắn chú thích: <b>${{d.co_chu_thich}}/${{d.tong_so_anh}}</b>`;
+  }}
+}}
+
+function saveNewKhoFromIdx() {{
+  const i = parseInt(document.getElementById('selIdx').value || '0', 10);
+  const d = INDICES[i];
+  if (!d) return;
+  const map = new Map();
+  d.anh.forEach(a => {{
+    const ct = (a.chu_thich || '').trim();
+    if (!ct) return;
+    const k = norm(ct);
+    if (!map.has(k)) {{
+      map.set(k, {{
+        noi_dung: ct,
+        nguon: 'ngoai_pl02',
+        thu_muc_mau: a.thu_muc_con ? [a.thu_muc_con] : [],
+        so_lan_dung: 1,
+        cap_nhat_luc: new Date().toLocaleString('vi-VN')
+      }});
+    }} else {{
+      const muc = map.get(k);
+      muc.so_lan_dung += 1;
+      if (a.thu_muc_con && !muc.thu_muc_mau.includes(a.thu_muc_con)) muc.thu_muc_mau.push(a.thu_muc_con);
+    }}
+  }});
+  DATA = Array.from(map.values());
+  renderKho();
+  saveKho();
 }}
 
 function batchAssignIdx() {{
@@ -1372,6 +1444,16 @@ def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
     da_dung_dict = doc_anh_da_dung()
     da_dung_list = [{"md5": k, **v} for k, v in da_dung_dict.items()]
 
+    pl02_keys = {_chuan_hoa_text(x.get("noi_dung", "")) for x in ds if x.get("nguon") == "pl02"}
+    dropdown_map: dict[str, str] = {}
+    for x in ds:
+        if x.get("nguon") == "pl02":
+            continue
+        ct = (x.get("noi_dung") or "").strip()
+        k = _chuan_hoa_text(ct)
+        if ct and k and k not in dropdown_map:
+            dropdown_map[k] = ct
+
     chi_muc_list = []
     for f in sorted(cache_dir.glob("chi_muc_anh_*.json")):
         try:
@@ -1384,6 +1466,9 @@ def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
             ct = (a.get("chu_thich") or "").strip()
             if ct:
                 co_ct += 1
+                k = _chuan_hoa_text(ct)
+                if k and k not in pl02_keys and k not in dropdown_map:
+                    dropdown_map[k] = ct
             duong_dan = a.get("duong_dan", "")
             try:
                 uri = Path(duong_dan).as_uri() if duong_dan else ""
@@ -1401,6 +1486,7 @@ def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
             "co_chu_thich": co_ct,
             "anh": anh_items,
         })
+    chu_thich_so_xuong = sorted(dropdown_map.values(), key=_chuan_hoa_text)
 
     noi_dung = f"""<!DOCTYPE html>
 <html lang="vi">
@@ -1527,10 +1613,14 @@ def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
         <input type="text" id="qIdx" placeholder="Tìm tên file, chú thích..." oninput="renderIdx()" style="width:200px">
       </div>
       <div class="row">
-        <input type="text" id="batchIdxCap" list="khoOptions" placeholder="Nhập hoặc chọn chú thích để gán hàng loạt cho nhóm đang lọc..." style="flex:1;min-width:260px">
+        <select id="batchIdxSel" onchange="if(this.value) document.getElementById('batchIdxCap').value = this.value" style="max-width:340px;flex:1;"></select>
+        <input type="text" id="batchIdxCap" list="khoOptions" placeholder="Hoặc gõ chú thích mới để gán hàng loạt..." style="flex:1;min-width:220px">
         <button class="btn-primary" onclick="batchAssignIdx()">Gán hàng loạt đang lọc</button>
         <button class="btn-red" style="padding:7px 13px;font-size:13px;" onclick="batchClearIdx()">Xóa chú thích đang lọc</button>
+      </div>
+      <div class="row">
         <button class="btn-green" onclick="saveCurrentIdx()">Lưu file chi_muc_anh_*.json</button>
+        <button class="btn-primary" onclick="saveNewKhoFromIdx()">Lưu các chú thích đã chọn thành kho mới (kho_chu_thich.json)</button>
       </div>
       <div id="idxInfo" class="path" style="margin-top:8px;"></div>
     </div>
@@ -1553,6 +1643,7 @@ def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
 let DATA = {json.dumps(ds, ensure_ascii=False)};
 let USED = {json.dumps(da_dung_list, ensure_ascii=False)};
 const INDICES = {json.dumps(chi_muc_list, ensure_ascii=False)};
+let DROPDOWN_LIST = {json.dumps(chu_thich_so_xuong, ensure_ascii=False)};
 
 function switchTab(id, btn) {{
   document.querySelectorAll('.tab-pane').forEach(e => e.classList.remove('active'));
@@ -1661,7 +1752,19 @@ function initIdxSelect() {{
 }}
 
 function syncKhoDatalist() {{
-  document.getElementById('khoOptions').innerHTML = DATA.map(x => `<option value="${{(x.noi_dung || '').replace(/"/g, '&quot;')}}">`).join('');
+  DATA.forEach(x => {{
+    if (x.nguon !== 'pl02' && x.noi_dung && !DROPDOWN_LIST.some(c => norm(c) === norm(x.noi_dung))) {{
+      DROPDOWN_LIST.push(x.noi_dung.trim());
+    }}
+  }});
+  document.getElementById('khoOptions').innerHTML = DROPDOWN_LIST.map(c => `<option value="${{c.replace(/"/g, '&quot;')}}">`).join('');
+  const bSel = document.getElementById('batchIdxSel');
+  if (bSel) {{
+    const cur = bSel.value;
+    bSel.innerHTML = `<option value="">-- Chọn từ ${{DROPDOWN_LIST.length}} chú thích đã ghi (không gồm PL02) --</option>` +
+      DROPDOWN_LIST.map(c => `<option value="${{c.replace(/"/g, '&quot;')}}">${{c}}</option>`).join('');
+    bSel.value = cur;
+  }}
 }}
 
 function onSelectIndexFile() {{
@@ -1711,21 +1814,62 @@ function renderIdx() {{
       <td>${{p.a.uri ? `<img class="thumb-mini" loading="lazy" src="${{p.a.uri}}" alt="">` : ''}}</td>
       <td>${{p.a.thu_muc_con}}</td>
       <td style="word-break:break-all;">${{p.a.ten_file}}</td>
-      <td><input type="text" list="khoOptions" style="width:100%;box-sizing:border-box;" value="${{(p.a.chu_thich || '').replace(/"/g, '&quot;')}}" onchange="setIdxCaption(${{p.idx}}, this.value)"></td>
+      <td>
+        <select style="width:100%;box-sizing:border-box;margin-bottom:4px;" onchange="if(this.value) setIdxCaption(${{p.idx}}, this.value, true)">
+          <option value="">-- Chọn chú thích sổ xuống (${{DROPDOWN_LIST.length}} mẫu) --</option>
+          ${{DROPDOWN_LIST.map(c => `<option value="${{c.replace(/"/g, '&quot;')}}" ${{p.a.chu_thich === c ? 'selected' : ''}}>${{c}}</option>`).join('')}}
+        </select>
+        <input type="text" list="khoOptions" style="width:100%;box-sizing:border-box;" placeholder="Hoặc gõ chú thích mới..." value="${{(p.a.chu_thich || '').replace(/"/g, '&quot;')}}" onchange="setIdxCaption(${{p.idx}}, this.value, false)">
+      </td>
       <td>${{p.a.rong_px}}x${{p.a.cao_px}}</td>
     </tr>
   `).join('');
 }}
 
-function setIdxCaption(idx, val) {{
+function setIdxCaption(idx, val, rerender) {{
   const i = parseInt(document.getElementById('selIdx').value || '0', 10);
   const d = INDICES[i];
   if (!d) return;
-  d.anh[idx].chu_thich = val.trim();
-  if (val.trim()) addItem(val.trim(), 'ngoai_pl02', d.anh[idx].thu_muc_con || '');
+  const sach = val.trim();
+  d.anh[idx].chu_thich = sach;
+  if (sach) {{
+    if (!DROPDOWN_LIST.some(c => norm(c) === norm(sach))) DROPDOWN_LIST.push(sach);
+    addItem(sach, 'ngoai_pl02', d.anh[idx].thu_muc_con || '');
+  }}
   renderKho();
-  d.co_chu_thich = d.anh.filter(a => (a.chu_thich || '').trim()).length;
-  document.getElementById('idxInfo').innerHTML = `Thư mục gốc: <b>${{d.thu_muc_goc}}</b> | Đã gắn chú thích: <b>${{d.co_chu_thich}}/${{d.tong_so_anh}}</b>`;
+  if (rerender) renderIdx();
+  else {{
+    d.co_chu_thich = d.anh.filter(a => (a.chu_thich || '').trim()).length;
+    document.getElementById('idxInfo').innerHTML = `Thư mục gốc: <b>${{d.thu_muc_goc}}</b> | Đã gắn chú thích: <b>${{d.co_chu_thich}}/${{d.tong_so_anh}}</b>`;
+  }}
+}}
+
+function saveNewKhoFromIdx() {{
+  const i = parseInt(document.getElementById('selIdx').value || '0', 10);
+  const d = INDICES[i];
+  if (!d) return;
+  const map = new Map();
+  d.anh.forEach(a => {{
+    const ct = (a.chu_thich || '').trim();
+    if (!ct) return;
+    const k = norm(ct);
+    if (!map.has(k)) {{
+      map.set(k, {{
+        noi_dung: ct,
+        nguon: 'ngoai_pl02',
+        thu_muc_mau: a.thu_muc_con ? [a.thu_muc_con] : [],
+        so_lan_dung: 1,
+        cap_nhat_luc: new Date().toLocaleString('vi-VN')
+      }});
+    }} else {{
+      const muc = map.get(k);
+      muc.so_lan_dung += 1;
+      if (a.thu_muc_con && !muc.thu_muc_mau.includes(a.thu_muc_con)) muc.thu_muc_mau.push(a.thu_muc_con);
+    }}
+  }});
+  DATA = Array.from(map.values());
+  renderKho();
+  saveKho();
 }}
 
 function batchAssignIdx() {{
