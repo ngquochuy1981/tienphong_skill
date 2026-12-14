@@ -545,14 +545,10 @@ def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
                 uri = Path(duong_dan).as_uri() if duong_dan else ""
             except Exception:
                 uri = ""
-            anh_items.append({
-                "ten_file": a.get("ten_file", ""),
-                "thu_muc_con": a.get("thu_muc_con", "."),
-                "chu_thich": ct,
-                "rong_px": a.get("rong_px", 0),
-                "cao_px": a.get("cao_px", 0),
-                "uri": uri,
-            })
+            muc = dict(a)
+            muc["chu_thich"] = ct
+            muc["uri"] = uri
+            anh_items.append(muc)
         chi_muc_list.append({
             "file_json": f.name,
             "thu_muc_goc": d.get("thu_muc_goc", ""),
@@ -679,10 +675,18 @@ def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
   </div>
 
   <div id="tab3" class="tab-pane">
+    <datalist id="khoOptions"></datalist>
     <div class="panel">
       <div class="row" style="margin-top:0;">
-        <select id="selIdx" onchange="renderIdx()" style="max-width:520px;flex:1;"></select>
-        <input type="text" id="qIdx" placeholder="Tìm tên file, thư mục con, chú thích..." oninput="renderIdx()" style="width:240px">
+        <select id="selIdx" onchange="onSelectIndexFile()" style="max-width:440px;flex:1;"></select>
+        <select id="dirIdx" onchange="renderIdx()" style="max-width:220px;"></select>
+        <input type="text" id="qIdx" placeholder="Tìm tên file, chú thích..." oninput="renderIdx()" style="width:200px">
+      </div>
+      <div class="row">
+        <input type="text" id="batchIdxCap" list="khoOptions" placeholder="Nhập hoặc chọn chú thích để gán hàng loạt cho nhóm đang lọc..." style="flex:1;min-width:260px">
+        <button class="btn-primary" onclick="batchAssignIdx()">Gán hàng loạt đang lọc</button>
+        <button class="btn-red" style="padding:7px 13px;font-size:13px;" onclick="batchClearIdx()">Xóa chú thích đang lọc</button>
+        <button class="btn-green" onclick="saveCurrentIdx()">Lưu file chi_muc_anh_*.json</button>
       </div>
       <div id="idxInfo" class="path" style="margin-top:8px;"></div>
     </div>
@@ -809,31 +813,113 @@ function renderUsed() {{
 function initIdxSelect() {{
   const sel = document.getElementById('selIdx');
   sel.innerHTML = INDICES.map((d, i) => `<option value="${{i}}">${{d.file_json}} — ${{d.tong_so_anh}} ảnh (${{d.thu_muc_goc}})</option>`).join('');
+  onSelectIndexFile();
+}}
+
+function syncKhoDatalist() {{
+  document.getElementById('khoOptions').innerHTML = DATA.map(x => `<option value="${{(x.noi_dung || '').replace(/"/g, '&quot;')}}">`).join('');
+}}
+
+function onSelectIndexFile() {{
+  const i = parseInt(document.getElementById('selIdx').value || '0', 10);
+  const d = INDICES[i];
+  const dirSel = document.getElementById('dirIdx');
+  if (!d) {{
+    dirSel.innerHTML = '<option value="__ALL__">-- Tất cả --</option>';
+    renderIdx();
+    return;
+  }}
+  const dirs = Array.from(new Set(d.anh.map(a => a.thu_muc_con || '.'))).sort();
+  dirSel.innerHTML = `<option value="__ALL__">-- Tất cả thư mục (${{d.anh.length}}) --</option>` +
+    dirs.map(dir => `<option value="${{dir.replace(/"/g, '&quot;')}}">${{dir}}</option>`).join('');
   renderIdx();
 }}
 
-function renderIdx() {{
+function filteredIdxPairs() {{
   const i = parseInt(document.getElementById('selIdx').value || '0', 10);
   const d = INDICES[i];
+  if (!d) return {{ d: null, pairs: [] }};
+  const dir = document.getElementById('dirIdx').value;
+  const q = norm(document.getElementById('qIdx').value);
+  const pairs = [];
+  d.anh.forEach((a, idx) => {{
+    if (dir !== '__ALL__' && (a.thu_muc_con || '.') !== dir) return;
+    if (q && !norm(`${{a.ten_file}} ${{a.thu_muc_con}} ${{a.chu_thich}}`).includes(q)) return;
+    pairs.push({{ a, idx }});
+  }});
+  return {{ d, pairs }};
+}}
+
+function renderIdx() {{
+  syncKhoDatalist();
+  const {{ d, pairs }} = filteredIdxPairs();
   if (!d) {{
     document.getElementById('idxInfo').textContent = 'Chưa có file chi_muc_anh_*.json nào.';
     document.getElementById('tbodyIdx').innerHTML = '';
     return;
   }}
-  const q = norm(document.getElementById('qIdx').value);
-  const list = d.anh.filter(a => !q || norm(`${{a.ten_file}} ${{a.thu_muc_con}} ${{a.chu_thich}}`).includes(q));
-  const slice = list.slice(0, 120);
-  document.getElementById('idxInfo').innerHTML = `Thư mục gốc: <b>${{d.thu_muc_goc}}</b> | Cập nhật: ${{d.cap_nhat_luc}} | Đã gắn chú thích: <b>${{d.co_chu_thich}}/${{d.tong_so_anh}}</b> | Đang hiện: ${{slice.length}}/${{list.length}}`;
-  document.getElementById('tbodyIdx').innerHTML = slice.map((a, n) => `
+  d.co_chu_thich = d.anh.filter(a => (a.chu_thich || '').trim()).length;
+  const slice = pairs.slice(0, 120);
+  document.getElementById('idxInfo').innerHTML = `Thư mục gốc: <b>${{d.thu_muc_goc}}</b> | Đã gắn chú thích: <b>${{d.co_chu_thich}}/${{d.tong_so_anh}}</b> | Đang hiện: ${{slice.length}}/${{pairs.length}}`;
+  document.getElementById('tbodyIdx').innerHTML = slice.map((p, n) => `
     <tr>
       <td>${{n + 1}}</td>
-      <td>${{a.uri ? `<img class="thumb-mini" loading="lazy" src="${{a.uri}}" alt="">` : ''}}</td>
-      <td>${{a.thu_muc_con}}</td>
-      <td style="word-break:break-all;">${{a.ten_file}}</td>
-      <td>${{a.chu_thich || '<span style="color:#888">(chưa gắn)</span>'}}</td>
-      <td>${{a.rong_px}}x${{a.cao_px}}</td>
+      <td>${{p.a.uri ? `<img class="thumb-mini" loading="lazy" src="${{p.a.uri}}" alt="">` : ''}}</td>
+      <td>${{p.a.thu_muc_con}}</td>
+      <td style="word-break:break-all;">${{p.a.ten_file}}</td>
+      <td><input type="text" list="khoOptions" style="width:100%;box-sizing:border-box;" value="${{(p.a.chu_thich || '').replace(/"/g, '&quot;')}}" onchange="setIdxCaption(${{p.idx}}, this.value)"></td>
+      <td>${{p.a.rong_px}}x${{p.a.cao_px}}</td>
     </tr>
   `).join('');
+}}
+
+function setIdxCaption(idx, val) {{
+  const i = parseInt(document.getElementById('selIdx').value || '0', 10);
+  const d = INDICES[i];
+  if (!d) return;
+  d.anh[idx].chu_thich = val.trim();
+  if (val.trim()) addItem(val.trim(), 'ngoai_pl02', d.anh[idx].thu_muc_con || '');
+  renderKho();
+  d.co_chu_thich = d.anh.filter(a => (a.chu_thich || '').trim()).length;
+  document.getElementById('idxInfo').innerHTML = `Thư mục gốc: <b>${{d.thu_muc_goc}}</b> | Đã gắn chú thích: <b>${{d.co_chu_thich}}/${{d.tong_so_anh}}</b>`;
+}}
+
+function batchAssignIdx() {{
+  const val = document.getElementById('batchIdxCap').value.trim();
+  if (!val) return alert('Hãy nhập hoặc chọn chú thích trước.');
+  const {{ d, pairs }} = filteredIdxPairs();
+  if (!d || !pairs.length) return;
+  pairs.forEach(p => {{ p.a.chu_thich = val; }});
+  addItem(val, 'ngoai_pl02', document.getElementById('dirIdx').value === '__ALL__' ? '' : document.getElementById('dirIdx').value);
+  renderKho();
+  renderIdx();
+  alert(`Đã gán chú thích cho ${{pairs.length}} ảnh. Nhớ bấm "Lưu file chi_muc_anh_*.json" (và lưu Tab 1 nếu muốn giữ vào kho chung).`);
+}}
+
+function batchClearIdx() {{
+  const {{ d, pairs }} = filteredIdxPairs();
+  if (!d || !pairs.length) return;
+  if (!confirm(`Xóa sạch chú thích của ${{pairs.length}} ảnh đang lọc?`)) return;
+  pairs.forEach(p => {{ p.a.chu_thich = ''; }});
+  renderIdx();
+}}
+
+function saveCurrentIdx() {{
+  const i = parseInt(document.getElementById('selIdx').value || '0', 10);
+  const d = INDICES[i];
+  if (!d) return;
+  const anhSach = d.anh.map(a => {{
+    const copy = Object.assign({{}}, a);
+    delete copy.uri;
+    return copy;
+  }});
+  const text = JSON.stringify({{
+    thu_muc_goc: d.thu_muc_goc,
+    cap_nhat_luc: new Date().toLocaleString('vi-VN'),
+    tong_so_anh: anhSach.length,
+    anh: anhSach
+  }}, null, 2);
+  saveJsonFile(d.file_json, text);
 }}
 
 async function saveJsonFile(filename, text) {{
@@ -1303,14 +1389,10 @@ def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
                 uri = Path(duong_dan).as_uri() if duong_dan else ""
             except Exception:
                 uri = ""
-            anh_items.append({
-                "ten_file": a.get("ten_file", ""),
-                "thu_muc_con": a.get("thu_muc_con", "."),
-                "chu_thich": ct,
-                "rong_px": a.get("rong_px", 0),
-                "cao_px": a.get("cao_px", 0),
-                "uri": uri,
-            })
+            muc = dict(a)
+            muc["chu_thich"] = ct
+            muc["uri"] = uri
+            anh_items.append(muc)
         chi_muc_list.append({
             "file_json": f.name,
             "thu_muc_goc": d.get("thu_muc_goc", ""),
@@ -1437,10 +1519,18 @@ def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
   </div>
 
   <div id="tab3" class="tab-pane">
+    <datalist id="khoOptions"></datalist>
     <div class="panel">
       <div class="row" style="margin-top:0;">
-        <select id="selIdx" onchange="renderIdx()" style="max-width:520px;flex:1;"></select>
-        <input type="text" id="qIdx" placeholder="Tìm tên file, thư mục con, chú thích..." oninput="renderIdx()" style="width:240px">
+        <select id="selIdx" onchange="onSelectIndexFile()" style="max-width:440px;flex:1;"></select>
+        <select id="dirIdx" onchange="renderIdx()" style="max-width:220px;"></select>
+        <input type="text" id="qIdx" placeholder="Tìm tên file, chú thích..." oninput="renderIdx()" style="width:200px">
+      </div>
+      <div class="row">
+        <input type="text" id="batchIdxCap" list="khoOptions" placeholder="Nhập hoặc chọn chú thích để gán hàng loạt cho nhóm đang lọc..." style="flex:1;min-width:260px">
+        <button class="btn-primary" onclick="batchAssignIdx()">Gán hàng loạt đang lọc</button>
+        <button class="btn-red" style="padding:7px 13px;font-size:13px;" onclick="batchClearIdx()">Xóa chú thích đang lọc</button>
+        <button class="btn-green" onclick="saveCurrentIdx()">Lưu file chi_muc_anh_*.json</button>
       </div>
       <div id="idxInfo" class="path" style="margin-top:8px;"></div>
     </div>
@@ -1567,31 +1657,113 @@ function renderUsed() {{
 function initIdxSelect() {{
   const sel = document.getElementById('selIdx');
   sel.innerHTML = INDICES.map((d, i) => `<option value="${{i}}">${{d.file_json}} — ${{d.tong_so_anh}} ảnh (${{d.thu_muc_goc}})</option>`).join('');
+  onSelectIndexFile();
+}}
+
+function syncKhoDatalist() {{
+  document.getElementById('khoOptions').innerHTML = DATA.map(x => `<option value="${{(x.noi_dung || '').replace(/"/g, '&quot;')}}">`).join('');
+}}
+
+function onSelectIndexFile() {{
+  const i = parseInt(document.getElementById('selIdx').value || '0', 10);
+  const d = INDICES[i];
+  const dirSel = document.getElementById('dirIdx');
+  if (!d) {{
+    dirSel.innerHTML = '<option value="__ALL__">-- Tất cả --</option>';
+    renderIdx();
+    return;
+  }}
+  const dirs = Array.from(new Set(d.anh.map(a => a.thu_muc_con || '.'))).sort();
+  dirSel.innerHTML = `<option value="__ALL__">-- Tất cả thư mục (${{d.anh.length}}) --</option>` +
+    dirs.map(dir => `<option value="${{dir.replace(/"/g, '&quot;')}}">${{dir}}</option>`).join('');
   renderIdx();
 }}
 
-function renderIdx() {{
+function filteredIdxPairs() {{
   const i = parseInt(document.getElementById('selIdx').value || '0', 10);
   const d = INDICES[i];
+  if (!d) return {{ d: null, pairs: [] }};
+  const dir = document.getElementById('dirIdx').value;
+  const q = norm(document.getElementById('qIdx').value);
+  const pairs = [];
+  d.anh.forEach((a, idx) => {{
+    if (dir !== '__ALL__' && (a.thu_muc_con || '.') !== dir) return;
+    if (q && !norm(`${{a.ten_file}} ${{a.thu_muc_con}} ${{a.chu_thich}}`).includes(q)) return;
+    pairs.push({{ a, idx }});
+  }});
+  return {{ d, pairs }};
+}}
+
+function renderIdx() {{
+  syncKhoDatalist();
+  const {{ d, pairs }} = filteredIdxPairs();
   if (!d) {{
     document.getElementById('idxInfo').textContent = 'Chưa có file chi_muc_anh_*.json nào.';
     document.getElementById('tbodyIdx').innerHTML = '';
     return;
   }}
-  const q = norm(document.getElementById('qIdx').value);
-  const list = d.anh.filter(a => !q || norm(`${{a.ten_file}} ${{a.thu_muc_con}} ${{a.chu_thich}}`).includes(q));
-  const slice = list.slice(0, 120);
-  document.getElementById('idxInfo').innerHTML = `Thư mục gốc: <b>${{d.thu_muc_goc}}</b> | Cập nhật: ${{d.cap_nhat_luc}} | Đã gắn chú thích: <b>${{d.co_chu_thich}}/${{d.tong_so_anh}}</b> | Đang hiện: ${{slice.length}}/${{list.length}}`;
-  document.getElementById('tbodyIdx').innerHTML = slice.map((a, n) => `
+  d.co_chu_thich = d.anh.filter(a => (a.chu_thich || '').trim()).length;
+  const slice = pairs.slice(0, 120);
+  document.getElementById('idxInfo').innerHTML = `Thư mục gốc: <b>${{d.thu_muc_goc}}</b> | Đã gắn chú thích: <b>${{d.co_chu_thich}}/${{d.tong_so_anh}}</b> | Đang hiện: ${{slice.length}}/${{pairs.length}}`;
+  document.getElementById('tbodyIdx').innerHTML = slice.map((p, n) => `
     <tr>
       <td>${{n + 1}}</td>
-      <td>${{a.uri ? `<img class="thumb-mini" loading="lazy" src="${{a.uri}}" alt="">` : ''}}</td>
-      <td>${{a.thu_muc_con}}</td>
-      <td style="word-break:break-all;">${{a.ten_file}}</td>
-      <td>${{a.chu_thich || '<span style="color:#888">(chưa gắn)</span>'}}</td>
-      <td>${{a.rong_px}}x${{a.cao_px}}</td>
+      <td>${{p.a.uri ? `<img class="thumb-mini" loading="lazy" src="${{p.a.uri}}" alt="">` : ''}}</td>
+      <td>${{p.a.thu_muc_con}}</td>
+      <td style="word-break:break-all;">${{p.a.ten_file}}</td>
+      <td><input type="text" list="khoOptions" style="width:100%;box-sizing:border-box;" value="${{(p.a.chu_thich || '').replace(/"/g, '&quot;')}}" onchange="setIdxCaption(${{p.idx}}, this.value)"></td>
+      <td>${{p.a.rong_px}}x${{p.a.cao_px}}</td>
     </tr>
   `).join('');
+}}
+
+function setIdxCaption(idx, val) {{
+  const i = parseInt(document.getElementById('selIdx').value || '0', 10);
+  const d = INDICES[i];
+  if (!d) return;
+  d.anh[idx].chu_thich = val.trim();
+  if (val.trim()) addItem(val.trim(), 'ngoai_pl02', d.anh[idx].thu_muc_con || '');
+  renderKho();
+  d.co_chu_thich = d.anh.filter(a => (a.chu_thich || '').trim()).length;
+  document.getElementById('idxInfo').innerHTML = `Thư mục gốc: <b>${{d.thu_muc_goc}}</b> | Đã gắn chú thích: <b>${{d.co_chu_thich}}/${{d.tong_so_anh}}</b>`;
+}}
+
+function batchAssignIdx() {{
+  const val = document.getElementById('batchIdxCap').value.trim();
+  if (!val) return alert('Hãy nhập hoặc chọn chú thích trước.');
+  const {{ d, pairs }} = filteredIdxPairs();
+  if (!d || !pairs.length) return;
+  pairs.forEach(p => {{ p.a.chu_thich = val; }});
+  addItem(val, 'ngoai_pl02', document.getElementById('dirIdx').value === '__ALL__' ? '' : document.getElementById('dirIdx').value);
+  renderKho();
+  renderIdx();
+  alert(`Đã gán chú thích cho ${{pairs.length}} ảnh. Nhớ bấm "Lưu file chi_muc_anh_*.json" (và lưu Tab 1 nếu muốn giữ vào kho chung).`);
+}}
+
+function batchClearIdx() {{
+  const {{ d, pairs }} = filteredIdxPairs();
+  if (!d || !pairs.length) return;
+  if (!confirm(`Xóa sạch chú thích của ${{pairs.length}} ảnh đang lọc?`)) return;
+  pairs.forEach(p => {{ p.a.chu_thich = ''; }});
+  renderIdx();
+}}
+
+function saveCurrentIdx() {{
+  const i = parseInt(document.getElementById('selIdx').value || '0', 10);
+  const d = INDICES[i];
+  if (!d) return;
+  const anhSach = d.anh.map(a => {{
+    const copy = Object.assign({{}}, a);
+    delete copy.uri;
+    return copy;
+  }});
+  const text = JSON.stringify({{
+    thu_muc_goc: d.thu_muc_goc,
+    cap_nhat_luc: new Date().toLocaleString('vi-VN'),
+    tong_so_anh: anhSach.length,
+    anh: anhSach
+  }}, null, 2);
+  saveJsonFile(d.file_json, text);
 }}
 
 async function saveJsonFile(filename, text) {{
