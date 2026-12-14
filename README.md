@@ -89,6 +89,7 @@ python -m core_engines tuan phieu | lap                      :: báo cáo tuần
 python -m core_engines nhatky "<công trình>" --tu … --den …  :: nhật ký TVGS
 python -m core_engines duyet-anh "<thư mục ảnh>" "<excel>"     :: quét ảnh không OCR & xuất trang duyệt nhãn
 python -m core_engines anh-bao-cao "<thư mục ảnh>" "<excel>"   :: xuất HTML trung gian & dán ảnh full ô vào PL05 (_V1, _V2…)
+python -m core_engines kho-chu-thich [--nhap "<json>"]         :: xuất trang HTML quản lý kho chú thích dùng chung
 python -m core_engines kiem-tra                              :: kiểm tra cài đặt
 ```
 

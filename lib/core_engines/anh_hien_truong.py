@@ -491,6 +491,247 @@ def xuat_html_anh(
     return out
 
 
+def nhap_kho_chu_thich_tu_json(tep_json: Path | str) -> int:
+    """Nạp/ghi đè kho chú thích dùng chung từ file JSON đã chỉnh sửa trên trang quản lý."""
+    du_lieu = json.loads(Path(tep_json).read_text(encoding="utf-8"))
+    ds_raw = du_lieu.get("chu_thich", []) if isinstance(du_lieu, dict) else du_lieu
+    luc = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+    sach: list[dict[str, Any]] = []
+    da_co: set[str] = set()
+    for x in ds_raw:
+        if not isinstance(x, dict):
+            continue
+        ct = str(x.get("noi_dung", "")).strip()
+        key = _chuan_hoa_text(ct)
+        if not ct or not key or key in da_co:
+            continue
+        da_co.add(key)
+        sach.append({
+            "noi_dung": ct,
+            "nguon": "pl02" if x.get("nguon") == "pl02" else "ngoai_pl02",
+            "thu_muc_mau": [str(t).strip() for t in (x.get("thu_muc_mau") or []) if str(t).strip()],
+            "so_lan_dung": int(x.get("so_lan_dung") or 1),
+            "cap_nhat_luc": str(x.get("cap_nhat_luc") or luc),
+        })
+    payload = {"cap_nhat_luc": luc, "tong_chu_thich": len(sach), "chu_thich": sach}
+    _tep_kho_chu_thich().write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return len(sach)
+
+
+def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
+    """Xuất trang HTML quản lý riêng kho chú thích dùng chung cho mọi công trình."""
+    tep_kho = _tep_kho_chu_thich()
+    out = Path(tep_html).resolve() if tep_html else tep_kho.parent / "QuanLy_KhoChuThich.html"
+    ds = doc_kho_chu_thich()
+
+    noi_dung = f"""<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Quản lý Kho Chú Thích Dùng Chung</title>
+<style>
+  body {{ font-family: Arial, sans-serif; margin: 20px auto; max-width: 1050px; background: #f5f7fa; color: #1f2328; }}
+  .panel {{ background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.05); }}
+  h1 {{ font-size: 20px; margin: 0 0 6px; }}
+  .path {{ font-size: 12px; color: #57606a; word-break: break-all; }}
+  .row {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }}
+  input[type=text], select, textarea {{ padding: 7px 9px; border: 1px solid #bbb; border-radius: 5px; font-size: 13px; font-family: inherit; }}
+  textarea {{ width: 100%; box-sizing: border-box; resize: vertical; }}
+  button {{ padding: 7px 13px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 13px; }}
+  .btn-primary {{ background: #0969da; color: #fff; }}
+  .btn-green {{ background: #1a7f37; color: #fff; }}
+  .btn-red {{ background: #cf222e; color: #fff; padding: 5px 9px; font-size: 12px; }}
+  .btn-gray {{ background: #eaeef2; color: #24292f; }}
+  table {{ width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; border: 1px solid #d0d7de; }}
+  th, td {{ border-bottom: 1px solid #e5e7eb; padding: 8px 10px; text-align: left; font-size: 13px; vertical-align: middle; }}
+  th {{ background: #f6f8fa; font-weight: bold; }}
+  .badge {{ display: inline-block; padding: 2px 7px; border-radius: 12px; font-size: 11px; font-weight: bold; }}
+  .b-ngoai {{ background: #ddf4ff; color: #0969da; }}
+  .b-pl02 {{ background: #dafbe1; color: #1a7f37; }}
+</style>
+</head>
+<body>
+  <div class="panel">
+    <h1>Kho chú thích dùng chung cho mọi công trình</h1>
+    <div class="path">File kho dữ liệu: <code>{html.escape(str(tep_kho))}</code></div>
+    <div class="row">
+      <input type="text" id="newText" placeholder="Nhập chú thích mới (vd: Đổ bê tông đài móng khu nhà ăn)..." style="flex:1;min-width:260px">
+      <select id="newSrc">
+        <option value="ngoai_pl02">Ngoài PL02</option>
+        <option value="pl02">Từ PL02</option>
+      </select>
+      <input type="text" id="newDir" placeholder="Nhóm thư mục gợi ý (tùy chọn)" style="width:200px">
+      <button class="btn-primary" onclick="addOne()">+ Thêm 1 chú thích</button>
+    </div>
+    <details style="margin-top:10px;">
+      <summary style="cursor:pointer;font-size:13px;font-weight:bold;color:#0969da;">+ Nhập nhanh nhiều dòng cùng lúc</summary>
+      <div style="margin-top:8px;">
+        <textarea id="bulkText" rows="4" placeholder="Dán danh sách chú thích (mỗi dòng 1 câu)..."></textarea>
+        <div class="row"><button class="btn-primary" onclick="addBulk()">Thêm tất cả các dòng trên</button></div>
+      </div>
+    </details>
+  </div>
+
+  <div class="panel">
+    <div class="row" style="margin-top:0;">
+      <input type="text" id="q" placeholder="Tìm nhanh chú thích..." oninput="render()" style="width:240px">
+      <select id="fSrc" onchange="render()">
+        <option value="ALL">-- Tất cả nguồn --</option>
+        <option value="ngoai_pl02">Ngoài PL02</option>
+        <option value="pl02">Từ PL02</option>
+      </select>
+      <span id="totalLbl" style="font-size:13px;font-weight:bold;color:#1a7f37;"></span>
+      <span style="flex:1;"></span>
+      <button class="btn-gray" onclick="loadFromFile()">Mở file JSON khác</button>
+      <button class="btn-green" onclick="saveDirect()">Lưu vào kho_chu_thich.json</button>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:42px">#</th>
+        <th>Nội dung chú thích</th>
+        <th style="width:120px">Nguồn</th>
+        <th style="width:180px">Nhóm thư mục</th>
+        <th style="width:70px">Lượt</th>
+        <th style="width:70px">Xóa</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+
+<script>
+let DATA = {json.dumps(ds, ensure_ascii=False)};
+
+function norm(s) {{
+  return (s || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+}}
+
+function addItem(text, nguon, dir) {{
+  const ct = (text || '').trim();
+  if (!ct) return false;
+  const k = norm(ct);
+  if (DATA.some(x => norm(x.noi_dung) === k)) return false;
+  DATA.unshift({{
+    noi_dung: ct,
+    nguon: nguon || 'ngoai_pl02',
+    thu_muc_mau: dir ? [dir.trim()] : [],
+    so_lan_dung: 1,
+    cap_nhat_luc: new Date().toLocaleString('vi-VN')
+  }});
+  return true;
+}}
+
+function addOne() {{
+  const el = document.getElementById('newText');
+  const src = document.getElementById('newSrc').value;
+  const dir = document.getElementById('newDir').value;
+  if (!el.value.trim()) return;
+  if (!addItem(el.value, src, dir)) return alert('Chú thích này đã có trong kho.');
+  el.value = '';
+  document.getElementById('newDir').value = '';
+  render();
+}}
+
+function addBulk() {{
+  const box = document.getElementById('bulkText');
+  const lines = box.value.split(/\\r?\\n/).map(s => s.trim()).filter(Boolean);
+  let added = 0;
+  lines.forEach(l => {{ if (addItem(l, 'ngoai_pl02', '')) added++; }});
+  box.value = '';
+  alert(`Đã thêm ${{added}} chú thích mới (bỏ qua dòng trùng).`);
+  render();
+}}
+
+function removeAt(idx) {{
+  DATA.splice(idx, 1);
+  render();
+}}
+
+function render() {{
+  const q = norm(document.getElementById('q').value);
+  const fSrc = document.getElementById('fSrc').value;
+  const rows = [];
+  DATA.forEach((x, idx) => {{
+    if (fSrc !== 'ALL' && x.nguon !== fSrc) return;
+    if (q && !norm(x.noi_dung).includes(q) && !norm((x.thu_muc_mau || []).join(' ')).includes(q)) return;
+    rows.push({{ x, idx }});
+  }});
+  document.getElementById('totalLbl').textContent = `Tổng: ${{DATA.length}} chú thích (đang hiện: ${{rows.length}})`;
+  document.getElementById('tbody').innerHTML = rows.map((r, n) => `
+    <tr>
+      <td>${{n + 1}}</td>
+      <td><input type="text" style="width:100%;box-sizing:border-box;" value="${{(r.x.noi_dung || '').replace(/"/g, '&quot;')}}" onchange="DATA[${{r.idx}}].noi_dung = this.value"></td>
+      <td>
+        <select onchange="DATA[${{r.idx}}].nguon = this.value; render();">
+          <option value="ngoai_pl02" ${{r.x.nguon === 'ngoai_pl02' ? 'selected' : ''}}>Ngoài PL02</option>
+          <option value="pl02" ${{r.x.nguon === 'pl02' ? 'selected' : ''}}>Từ PL02</option>
+        </select>
+      </td>
+      <td><input type="text" style="width:100%;box-sizing:border-box;" value="${{((r.x.thu_muc_mau || []).join(', ')).replace(/"/g, '&quot;')}}" onchange="DATA[${{r.idx}}].thu_muc_mau = this.value.split(',').map(s => s.trim()).filter(Boolean)"></td>
+      <td style="text-align:center;">${{r.x.so_lan_dung || 1}}</td>
+      <td><button class="btn-red" onclick="removeAt(${{r.idx}})">Xóa</button></td>
+    </tr>
+  `).join('');
+}}
+
+function buildPayload() {{
+  return JSON.stringify({{
+    cap_nhat_luc: new Date().toLocaleString('vi-VN'),
+    tong_chu_thich: DATA.length,
+    chu_thich: DATA
+  }}, null, 2);
+}}
+
+async function saveDirect() {{
+  const text = buildPayload();
+  if (window.showSaveFilePicker) {{
+    try {{
+      const handle = await window.showSaveFilePicker({{
+        suggestedName: 'kho_chu_thich.json',
+        types: [{{ description: 'JSON', accept: {{ 'application/json': ['.json'] }} }}]
+      }});
+      const w = await handle.createWritable();
+      await w.write(text);
+      await w.close();
+      alert('Đã lưu xong kho_chu_thich.json!');
+      return;
+    }} catch (e) {{
+      if (e.name === 'AbortError') return;
+    }}
+  }}
+  const blob = new Blob([text], {{ type: 'application/json;charset=utf-8' }});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'kho_chu_thich.json';
+  a.click();
+}}
+
+function loadFromFile() {{
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = '.json';
+  inp.onchange = async () => {{
+    const f = inp.files[0];
+    if (!f) return;
+    const obj = JSON.parse(await f.text());
+    DATA = Array.isArray(obj) ? obj : (obj.chu_thich || []);
+    render();
+  }};
+  inp.click();
+}}
+
+render();
+</script>
+</body>
+</html>
+"""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(noi_dung, encoding="utf-8")
+    return out
+
+
 def _nen_anh_cho_excel(duong_dan: Path, max_w: int = 660, max_h: int = 480) -> tuple[io.BytesIO, int, int]:
     with Image.open(duong_dan) as im:
         im = ImageOps.exif_transpose(im)
@@ -833,6 +1074,247 @@ function downloadJson() {{
   a.download = 'nhan_anh_da_duyet.json';
   a.click();
 }}
+render();
+</script>
+</body>
+</html>
+"""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(noi_dung, encoding="utf-8")
+    return out
+
+
+def nhap_kho_chu_thich_tu_json(tep_json: Path | str) -> int:
+    """Nạp/ghi đè kho chú thích dùng chung từ file JSON đã chỉnh sửa trên trang quản lý."""
+    du_lieu = json.loads(Path(tep_json).read_text(encoding="utf-8"))
+    ds_raw = du_lieu.get("chu_thich", []) if isinstance(du_lieu, dict) else du_lieu
+    luc = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+    sach: list[dict[str, Any]] = []
+    da_co: set[str] = set()
+    for x in ds_raw:
+        if not isinstance(x, dict):
+            continue
+        ct = str(x.get("noi_dung", "")).strip()
+        key = _chuan_hoa_text(ct)
+        if not ct or not key or key in da_co:
+            continue
+        da_co.add(key)
+        sach.append({
+            "noi_dung": ct,
+            "nguon": "pl02" if x.get("nguon") == "pl02" else "ngoai_pl02",
+            "thu_muc_mau": [str(t).strip() for t in (x.get("thu_muc_mau") or []) if str(t).strip()],
+            "so_lan_dung": int(x.get("so_lan_dung") or 1),
+            "cap_nhat_luc": str(x.get("cap_nhat_luc") or luc),
+        })
+    payload = {"cap_nhat_luc": luc, "tong_chu_thich": len(sach), "chu_thich": sach}
+    _tep_kho_chu_thich().write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return len(sach)
+
+
+def xuat_html_kho_chu_thich(tep_html: Path | str | None = None) -> Path:
+    """Xuất trang HTML quản lý riêng kho chú thích dùng chung cho mọi công trình."""
+    tep_kho = _tep_kho_chu_thich()
+    out = Path(tep_html).resolve() if tep_html else tep_kho.parent / "QuanLy_KhoChuThich.html"
+    ds = doc_kho_chu_thich()
+
+    noi_dung = f"""<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Quản lý Kho Chú Thích Dùng Chung</title>
+<style>
+  body {{ font-family: Arial, sans-serif; margin: 20px auto; max-width: 1050px; background: #f5f7fa; color: #1f2328; }}
+  .panel {{ background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.05); }}
+  h1 {{ font-size: 20px; margin: 0 0 6px; }}
+  .path {{ font-size: 12px; color: #57606a; word-break: break-all; }}
+  .row {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }}
+  input[type=text], select, textarea {{ padding: 7px 9px; border: 1px solid #bbb; border-radius: 5px; font-size: 13px; font-family: inherit; }}
+  textarea {{ width: 100%; box-sizing: border-box; resize: vertical; }}
+  button {{ padding: 7px 13px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; font-size: 13px; }}
+  .btn-primary {{ background: #0969da; color: #fff; }}
+  .btn-green {{ background: #1a7f37; color: #fff; }}
+  .btn-red {{ background: #cf222e; color: #fff; padding: 5px 9px; font-size: 12px; }}
+  .btn-gray {{ background: #eaeef2; color: #24292f; }}
+  table {{ width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; border: 1px solid #d0d7de; }}
+  th, td {{ border-bottom: 1px solid #e5e7eb; padding: 8px 10px; text-align: left; font-size: 13px; vertical-align: middle; }}
+  th {{ background: #f6f8fa; font-weight: bold; }}
+  .badge {{ display: inline-block; padding: 2px 7px; border-radius: 12px; font-size: 11px; font-weight: bold; }}
+  .b-ngoai {{ background: #ddf4ff; color: #0969da; }}
+  .b-pl02 {{ background: #dafbe1; color: #1a7f37; }}
+</style>
+</head>
+<body>
+  <div class="panel">
+    <h1>Kho chú thích dùng chung cho mọi công trình</h1>
+    <div class="path">File kho dữ liệu: <code>{html.escape(str(tep_kho))}</code></div>
+    <div class="row">
+      <input type="text" id="newText" placeholder="Nhập chú thích mới (vd: Đổ bê tông đài móng khu nhà ăn)..." style="flex:1;min-width:260px">
+      <select id="newSrc">
+        <option value="ngoai_pl02">Ngoài PL02</option>
+        <option value="pl02">Từ PL02</option>
+      </select>
+      <input type="text" id="newDir" placeholder="Nhóm thư mục gợi ý (tùy chọn)" style="width:200px">
+      <button class="btn-primary" onclick="addOne()">+ Thêm 1 chú thích</button>
+    </div>
+    <details style="margin-top:10px;">
+      <summary style="cursor:pointer;font-size:13px;font-weight:bold;color:#0969da;">+ Nhập nhanh nhiều dòng cùng lúc</summary>
+      <div style="margin-top:8px;">
+        <textarea id="bulkText" rows="4" placeholder="Dán danh sách chú thích (mỗi dòng 1 câu)..."></textarea>
+        <div class="row"><button class="btn-primary" onclick="addBulk()">Thêm tất cả các dòng trên</button></div>
+      </div>
+    </details>
+  </div>
+
+  <div class="panel">
+    <div class="row" style="margin-top:0;">
+      <input type="text" id="q" placeholder="Tìm nhanh chú thích..." oninput="render()" style="width:240px">
+      <select id="fSrc" onchange="render()">
+        <option value="ALL">-- Tất cả nguồn --</option>
+        <option value="ngoai_pl02">Ngoài PL02</option>
+        <option value="pl02">Từ PL02</option>
+      </select>
+      <span id="totalLbl" style="font-size:13px;font-weight:bold;color:#1a7f37;"></span>
+      <span style="flex:1;"></span>
+      <button class="btn-gray" onclick="loadFromFile()">Mở file JSON khác</button>
+      <button class="btn-green" onclick="saveDirect()">Lưu vào kho_chu_thich.json</button>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:42px">#</th>
+        <th>Nội dung chú thích</th>
+        <th style="width:120px">Nguồn</th>
+        <th style="width:180px">Nhóm thư mục</th>
+        <th style="width:70px">Lượt</th>
+        <th style="width:70px">Xóa</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+
+<script>
+let DATA = {json.dumps(ds, ensure_ascii=False)};
+
+function norm(s) {{
+  return (s || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+}}
+
+function addItem(text, nguon, dir) {{
+  const ct = (text || '').trim();
+  if (!ct) return false;
+  const k = norm(ct);
+  if (DATA.some(x => norm(x.noi_dung) === k)) return false;
+  DATA.unshift({{
+    noi_dung: ct,
+    nguon: nguon || 'ngoai_pl02',
+    thu_muc_mau: dir ? [dir.trim()] : [],
+    so_lan_dung: 1,
+    cap_nhat_luc: new Date().toLocaleString('vi-VN')
+  }});
+  return true;
+}}
+
+function addOne() {{
+  const el = document.getElementById('newText');
+  const src = document.getElementById('newSrc').value;
+  const dir = document.getElementById('newDir').value;
+  if (!el.value.trim()) return;
+  if (!addItem(el.value, src, dir)) return alert('Chú thích này đã có trong kho.');
+  el.value = '';
+  document.getElementById('newDir').value = '';
+  render();
+}}
+
+function addBulk() {{
+  const box = document.getElementById('bulkText');
+  const lines = box.value.split(/\\r?\\n/).map(s => s.trim()).filter(Boolean);
+  let added = 0;
+  lines.forEach(l => {{ if (addItem(l, 'ngoai_pl02', '')) added++; }});
+  box.value = '';
+  alert(`Đã thêm ${{added}} chú thích mới (bỏ qua dòng trùng).`);
+  render();
+}}
+
+function removeAt(idx) {{
+  DATA.splice(idx, 1);
+  render();
+}}
+
+function render() {{
+  const q = norm(document.getElementById('q').value);
+  const fSrc = document.getElementById('fSrc').value;
+  const rows = [];
+  DATA.forEach((x, idx) => {{
+    if (fSrc !== 'ALL' && x.nguon !== fSrc) return;
+    if (q && !norm(x.noi_dung).includes(q) && !norm((x.thu_muc_mau || []).join(' ')).includes(q)) return;
+    rows.push({{ x, idx }});
+  }});
+  document.getElementById('totalLbl').textContent = `Tổng: ${{DATA.length}} chú thích (đang hiện: ${{rows.length}})`;
+  document.getElementById('tbody').innerHTML = rows.map((r, n) => `
+    <tr>
+      <td>${{n + 1}}</td>
+      <td><input type="text" style="width:100%;box-sizing:border-box;" value="${{(r.x.noi_dung || '').replace(/"/g, '&quot;')}}" onchange="DATA[${{r.idx}}].noi_dung = this.value"></td>
+      <td>
+        <select onchange="DATA[${{r.idx}}].nguon = this.value; render();">
+          <option value="ngoai_pl02" ${{r.x.nguon === 'ngoai_pl02' ? 'selected' : ''}}>Ngoài PL02</option>
+          <option value="pl02" ${{r.x.nguon === 'pl02' ? 'selected' : ''}}>Từ PL02</option>
+        </select>
+      </td>
+      <td><input type="text" style="width:100%;box-sizing:border-box;" value="${{((r.x.thu_muc_mau || []).join(', ')).replace(/"/g, '&quot;')}}" onchange="DATA[${{r.idx}}].thu_muc_mau = this.value.split(',').map(s => s.trim()).filter(Boolean)"></td>
+      <td style="text-align:center;">${{r.x.so_lan_dung || 1}}</td>
+      <td><button class="btn-red" onclick="removeAt(${{r.idx}})">Xóa</button></td>
+    </tr>
+  `).join('');
+}}
+
+function buildPayload() {{
+  return JSON.stringify({{
+    cap_nhat_luc: new Date().toLocaleString('vi-VN'),
+    tong_chu_thich: DATA.length,
+    chu_thich: DATA
+  }}, null, 2);
+}}
+
+async function saveDirect() {{
+  const text = buildPayload();
+  if (window.showSaveFilePicker) {{
+    try {{
+      const handle = await window.showSaveFilePicker({{
+        suggestedName: 'kho_chu_thich.json',
+        types: [{{ description: 'JSON', accept: {{ 'application/json': ['.json'] }} }}]
+      }});
+      const w = await handle.createWritable();
+      await w.write(text);
+      await w.close();
+      alert('Đã lưu xong kho_chu_thich.json!');
+      return;
+    }} catch (e) {{
+      if (e.name === 'AbortError') return;
+    }}
+  }}
+  const blob = new Blob([text], {{ type: 'application/json;charset=utf-8' }});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'kho_chu_thich.json';
+  a.click();
+}}
+
+function loadFromFile() {{
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = '.json';
+  inp.onchange = async () => {{
+    const f = inp.files[0];
+    if (!f) return;
+    const obj = JSON.parse(await f.text());
+    DATA = Array.isArray(obj) ? obj : (obj.chu_thich || []);
+    render();
+  }};
+  inp.click();
+}}
+
 render();
 </script>
 </body>

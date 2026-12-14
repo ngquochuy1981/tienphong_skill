@@ -45,6 +45,7 @@ Khi thư mục ảnh hiện trường có hàng trăm file và không cần OCR 
 ```bat
 python -m core_engines duyet-anh "<thư mục ảnh>" "<file_excel_mẫu>"
 python -m core_engines anh-bao-cao "<thư mục ảnh>" "<file_excel_mẫu>" [--nhan "<nhan.json>"] [--nhom "<từ khóa>"] [--toi-da 8]
+python -m core_engines kho-chu-thich [--nhap "<kho_chu_thich.json>"]
 ```
 
 - `duyet-anh`: quét nhanh toàn bộ thư mục ảnh (không chạy Tesseract OCR), lưu chỉ mục vào bộ nhớ đệm (`TVGS-XayDung\cache\`) và xuất trang HTML duyệt/sửa chú thích ảnh (`_DuyetAnh.html`), kèm danh sách chọn nhanh từ `PL02` và kho chú thích dùng chung (`kho_chu_thich.json`).

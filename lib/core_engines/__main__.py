@@ -321,6 +321,16 @@ def _lenh_duyet_anh(a: argparse.Namespace) -> None:
     print(f"Đã xuất trang duyệt & gắn nhãn ({len(ds_anh)} ảnh): {tep_html}")
 
 
+def _lenh_kho_chu_thich(a: argparse.Namespace) -> None:
+    from .anh_hien_truong import nhap_kho_chu_thich_tu_json, xuat_html_kho_chu_thich
+
+    if a.nhap:
+        so = nhap_kho_chu_thich_tu_json(a.nhap)
+        print(f"Đã cập nhật kho chú thích dùng chung ({so} mục).")
+    tep = xuat_html_kho_chu_thich(a.out)
+    print(f"Đã xuất trang quản lý kho chú thích: {tep}")
+
+
 def main() -> None:
     _utf8()
     p = argparse.ArgumentParser(prog="python -m core_engines", description="Đọc tài liệu sang Markdown và xuất báo cáo Word/PDF/Excel.")
@@ -445,6 +455,11 @@ def main() -> None:
     s.add_argument("--out", help="Đường dẫn file HTML đầu ra")
     s.add_argument("--lam-lai", action="store_true", help="Quét lại thư mục ảnh, bỏ qua bộ nhớ đệm")
     s.set_defaults(ham=_lenh_duyet_anh)
+
+    s = sub.add_parser("kho-chu-thich", help="Xuất trang HTML quản lý kho chú thích dùng chung (hoặc nạp từ JSON)")
+    s.add_argument("--nhap", help="Nạp/ghi đè kho chú thích từ file JSON đã chỉnh")
+    s.add_argument("--out", help="Đường dẫn file HTML đầu ra")
+    s.set_defaults(ham=_lenh_kho_chu_thich)
 
     s = sub.add_parser("kiem-tra", help="Kiểm tra cài đặt và tạo thư mục dữ liệu")
     s.set_defaults(ham=_lenh_kiem_tra)
