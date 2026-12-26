@@ -8,8 +8,14 @@ import argparse
 import os
 import sys
 
+for _luong in (sys.stdout, sys.stderr):   # console Windows không in được hết tiếng Việt, emoji
+    if hasattr(_luong, "reconfigure"):
+        _luong.reconfigure(encoding="utf-8", errors="replace")
+
 try:
     import pandas as pd
+    import matplotlib
+    matplotlib.use("Agg")   # chỉ ghi ra file ảnh, không cần màn hình
     import matplotlib.pyplot as plt
     import seaborn as sns
 except ImportError:
@@ -43,7 +49,7 @@ def plot_bar_chart(data_file, x_col, y_col, title, output_path):
     sns.set_theme(style="whitegrid")
     
     # Màu cột mặc định
-    ax = sns.barplot(x=x_col, y=y_col, data=df_agg, color="#1f77b4")
+    sns.barplot(x=x_col, y=y_col, data=df_agg, color="#1f77b4")
     
     plt.title(title, fontsize=16, fontweight='bold')
     plt.xlabel(x_col.replace('_', ' ').title(), fontsize=12)

@@ -8,14 +8,14 @@ description: >-
 
 # Báo cáo giám sát thi công (`xd-bao-cao-thi-cong`)
 
-## 0. Báo cáo tuần theo mẫu IBST (dùng lệnh, không tự viết)
+## 0. Báo cáo tuần theo mẫu của đơn vị (dùng lệnh, không tự viết)
 
 1. `python -m core_engines tuan phieu "<thư mục công trình>" --tu dd/mm/yyyy` sinh `01-dau-vao\phieu-tuan_<thứ Hai>.xlsx`, điền sẵn công việc nghiệm thu (từ Danh mục) và tiến độ lũy kế. Tuần sau thêm `--ky-truoc "<phụ lục tuần trước đã chốt>.xlsx"` để cộng lũy kế đúng.
-2. Người dùng nhập các ô vàng. Sheet `Danh_gia`: gõ nhận xét, hoặc `như mẫu` nếu họ xác nhận câu của kỳ mẫu vẫn đúng. AI chỉ điền hộ nội dung người dùng đã nói; không tự ghi `Đạt`, `như mẫu`, khối lượng hay %.
+2. Người dùng nhập các ô vàng. Cột `% thực hiện KỲ NÀY` nhập dạng `40%` hoặc `0,4`; số trơn lớn hơn 1 (như `40`) không được đoán mà đưa vào danh sách cần bổ sung. Sheet `Danh_gia`: gõ nhận xét, hoặc `như mẫu` nếu họ xác nhận câu của kỳ mẫu vẫn đúng. AI chỉ điền hộ nội dung người dùng đã nói; không tự ghi `Đạt`, `như mẫu`, khối lượng hay %.
 3. `python -m core_engines tuan lap "<phiếu.xlsx>"` tạo báo cáo `.docx`, phụ lục `.xlsx` (giữ định dạng mẫu) và `…_can-bo-sung.md`.
 4. Đọc file `can-bo-sung` và báo lại cho người dùng. Kiểm tra số báo cáo.
 
-Cần có trong thư mục `mau\`: `tien-do\` (Danh mục NTCV), `bao-cao-dinh-ky\` (một file "Báo cáo tuần" .docx và một file "Phụ lục" .xlsx).
+Cần có trong thư mục `mau\`: `tien-do\` (Danh mục NTCV), `bao-cao-dinh-ky\` (một file "Báo cáo tuần" .docx và một file "Phụ lục" .xlsx). Mẫu có bố cục khác thì chép `config\bo_cuc_bao_cao_tuan.mau.yaml` của plugin vào cạnh mẫu Word, đặt tên `bo_cuc_bao_cao_tuan.yaml` rồi sửa vị trí.
 
 ## 1. Chuẩn bị (làm đủ trước khi viết)
 
@@ -23,7 +23,7 @@ Cần có trong thư mục `mau\`: `tien-do\` (Danh mục NTCV), `bao-cao-dinh-k
 2. Hỏi hoặc xác định: loại báo cáo, kỳ báo cáo (từ ngày – đến ngày), người nhận.
 3. `python -m core_engines convert "<công trình>\01-dau-vao"` rồi đọc `02-md\_MUC_LUC.md` để biết có những dữ liệu gì: nhật ký, biên bản nghiệm thu, kết quả thí nghiệm, bảng khối lượng, tiến độ, ảnh, văn bản đi – đến.
 4. `python -m core_engines mau`: có mẫu trong `bao-cao-dinh-ky\` hoặc `bao-cao-dot-xuat\` thì đọc mẫu và theo đúng bố cục của mẫu. Mẫu có `{{biến}}` thì chuẩn bị JSON và dùng lệnh `render`.
-5. Tra thư viện (skill `xd-thu-vien-phap-ly`) xem nghị định về quản lý chất lượng, thi công đang áp dụng cho công trình có quy định nội dung hoặc mẫu cho loại báo cáo này không (tìm "báo cáo định kỳ giám sát", "báo cáo hoàn thành công tác giám sát", "sự cố công trình"). Có mẫu trong phụ lục thì các mục của mẫu đó là bắt buộc; mẫu của Viện được bổ sung chứ không bỏ bớt mục.
+5. Tra thư viện (skill `xd-thu-vien-phap-ly`) xem nghị định về quản lý chất lượng, thi công đang áp dụng cho công trình có quy định nội dung hoặc mẫu cho loại báo cáo này không (tìm "báo cáo định kỳ giám sát", "báo cáo hoàn thành công tác giám sát", "sự cố công trình"). Có mẫu trong phụ lục thì các mục của mẫu đó là bắt buộc; mẫu của đơn vị được bổ sung chứ không bỏ bớt mục.
 
 ## 2. Bố cục mặc định của báo cáo định kỳ (khi không có mẫu)
 
@@ -73,7 +73,7 @@ Với sự cố công trình hoặc tai nạn lao động, tra thư viện trư�
 2. **Chú thích ảnh trong `PL05_Hình ảnh`:**
    - Chỉ ghi nội dung chú thích công tác/hạng mục; **không ghi tiền tố `Tuần 1:`, `Tuần 2:`, `Tuần 3:`...** trước chú thích (nhất là trong báo cáo tháng).
 3. **Chuẩn hóa tên hạng mục trong `PL04_NTCV`:**
-   - Bỏ hậu tố phân đợt nội bộ ở cuối tên hạng mục (ví dụ `(Đợt 1)`) và phần chi tiết thừa sau dấu `/` (ví dụ `/Cọc BTCT 25x25cm`), trừ khi chủ đầu tư yêu cầu giữ nguyên.
+   - Bỏ hậu tố phân đợt nội bộ ở cuối tên hạng mục (ví dụ `(Đợt 1)`) và phần chi tiết thừa sau dấu `/` (khai trong cấu hình, xem mục 7), trừ khi chủ đầu tư yêu cầu giữ nguyên.
 4. **Bảo toàn ảnh `richData` và xuất HTML trọn bộ:**
    - Khi file Excel phụ lục có ảnh Place-in-Cell (`xl/richData/`), sửa/bổ sung bằng Excel COM để không làm mất ảnh cũ.
    - Khi xuất HTML cho phụ lục Excel: xuất **trọn bộ tất cả các sheet** (thanh chuyển tab từng phụ lục + chế độ `Xem tất cả` khi in), nhúng ảnh base64 đầy đủ (gồm cả `richData` và ảnh nổi `Shape`).
@@ -82,6 +82,8 @@ Với sự cố công trình hoặc tai nạn lao động, tra thư viện trư�
 6. **Quy tắc viết mục 3.1a trong báo cáo Word (`.docx`):**
    - Không ghi số lượng công tác cụ thể (`tổng cộng <N> công tác` → thay bằng `các công tác nghiệm thu`) và **không đưa các số liệu thống kê `%` hay phân lớp (`3/7 lớp`, `40%`, `100%`...)** vào phần lời văn mục 3.1a (số liệu chi tiết xem ở `PL02`/`PL04`).
    - **Giữ nguyên số lượng hạng mục triển khai** (ví dụ `thuộc cả 9 hạng mục`, `thuộc 7 hạng mục`) và chau chuốt câu từ mạch lạc, tự nhiên.
-   - Kiểm tra số hiệu báo cáo trên Word và Excel khớp năm/mã dự án (không để sót số hiệu cũ từ mẫu khác như `/2025/NCV/`).
+   - Kiểm tra số hiệu báo cáo trên Word và Excel khớp năm/mã dự án (không để sót số hiệu cũ từ mẫu khác, ví dụ sai năm hoặc sai mã dự án).
 7. **Lệnh chuẩn hóa & xuất HTML tự động:**
    - Chạy `py -3 -m core_engines chuan-hoa-bao-cao "<thư mục báo cáo>" --xuat-html` (mặc định chuẩn hóa tất cả `.docx`/`.xlsx` nhưng **chỉ xuất HTML cho báo cáo tháng**; thêm `--gom-tuan` nếu cần xuất thêm HTML trong thư mục `Báo cáo tuần`, hoặc `--chi-kiem-tra` nếu chỉ muốn rà lỗi trước khi sửa).
+   - Lệnh giữ nguyên file cũ và ghi bản đã sửa thành `_v2`, `_v3`… bên cạnh; báo cáo có nhiều bản thì chỉ xét bản mới nhất. Chỉ thêm `--ghi-de` (sửa thẳng vào file) khi người dùng yêu cầu; lệnh từ chối `--ghi-de` với file trong `01-dau-vao\`.
+   - Số hiệu cũ cần thay, chữ sai và phần đuôi thừa trong tên hạng mục là quy tắc riêng từng công trình, khai ở `bao_cao.chuan_hoa` trong `00-thong-tin\thong_tin_cong_trinh.yaml`. Không khai thì lệnh chỉ dùng quy tắc chung.

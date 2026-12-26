@@ -77,6 +77,7 @@ class PdfEngine(BaseDocumentEngine):
         self.dung_ocr = dung_ocr
         self.so_trang_ocr = 0
         self._plumber: Any = None
+        self._fitz: Any = None
         self._reader: PdfReader | None = None
         if self.file_path is not None:
             self._open_file()
@@ -86,11 +87,12 @@ class PdfEngine(BaseDocumentEngine):
         try:
             self._reader = PdfReader(str(self.file_path))
             if self._reader.is_encrypted:
+                # is_encrypted vẫn là True sau khi mở khóa, nên phải xét kết quả của decrypt()
                 try:
-                    self._reader.decrypt("")
+                    mo_duoc = self._reader.decrypt("") != 0
                 except Exception:
-                    pass
-                if self._reader.is_encrypted:
+                    mo_duoc = False
+                if not mo_duoc:
                     raise PasswordProtectedError(
                         f"File được bảo vệ bằng mật khẩu: {self.file_path}"
                     )
@@ -107,12 +109,22 @@ class PdfEngine(BaseDocumentEngine):
         if self._plumber is None or self._reader is None:
             self._open_file()
 
+    def _tai_lieu_fitz(self) -> Any:
+        """Tài liệu PyMuPDF để dựng ảnh trang cho OCR: mở một lần, dùng cho mọi trang."""
+        if self._fitz is None:
+            import pymupdf as fitz
+
+            self._fitz = fitz.open(str(self.file_path))
+        return self._fitz
+
     def close(self) -> None:
-        if self._plumber:
-            try:
-                self._plumber.close()
-            except Exception:
-                pass
+        for tai_lieu in (self._plumber, self._fitz):
+            if tai_lieu is not None:
+                try:
+                    tai_lieu.close()
+                except Exception:
+                    pass
+        self._fitz = None
 
     # ── Extract ─────────────────────────────────────────────────────────
 
@@ -134,7 +146,7 @@ class PdfEngine(BaseDocumentEngine):
                 nhan = f"<!-- Page {page_num} -->"
                 if len(text) < self.NGUONG_TRANG_SCAN and self.dung_ocr and not ocr_loi:
                     try:
-                        text_ocr = ocr.ocr_trang_pdf(self.file_path, page_num)
+                        text_ocr = ocr.ocr_trang_pdf(self._tai_lieu_fitz(), page_num)
                         if len(text_ocr) > len(text):
                             text, nhan = text_ocr, f"<!-- Page {page_num} (OCR) -->"
                             self.so_trang_ocr += 1
@@ -316,7 +328,7 @@ class PdfEngine(BaseDocumentEngine):
         from .. import ocr
 
         parts = [
-            f"<!-- Page {n} (OCR) -->\n{ocr.ocr_trang_pdf(self.file_path, n, bang=bang)}"
+            f"<!-- Page {n} (OCR) -->\n{ocr.ocr_trang_pdf(self._tai_lieu_fitz(), n, bang=bang)}"
             for n in range(1, len(self._plumber.pages) + 1)
         ]
         text = "\n\n".join(parts)

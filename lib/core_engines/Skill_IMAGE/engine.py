@@ -29,6 +29,11 @@ class ImageEngine(BaseDocumentEngine):
         self._chu: str | None = None
         self.ghi_chu_ocr = ""
         if self.file_path is not None:
+            self._ensure_open()
+
+    def _ensure_open(self) -> None:
+        self._require_file()
+        if self._anh is None:
             try:
                 self._anh = ocr.mo_anh(self.file_path)
             except RuntimeError:
@@ -36,8 +41,13 @@ class ImageEngine(BaseDocumentEngine):
             except Exception as exc:
                 raise CorruptedFileError(f"Không mở được ảnh: {self.file_path} — {exc}") from exc
 
+    def close(self) -> None:
+        if self._anh is not None:
+            self._anh.close()
+            self._anh = None
+
     def extract_text(self) -> str:
-        self._require_file()
+        self._ensure_open()
         if self._chu is None:
             self._chu = ""
             if self.dung_ocr:
@@ -51,7 +61,7 @@ class ImageEngine(BaseDocumentEngine):
         return []
 
     def extract_metadata(self) -> DocumentMetadata:
-        self._require_file()
+        self._ensure_open()
         exif = {}
         try:
             exif = dict(self._anh.getexif() or {})

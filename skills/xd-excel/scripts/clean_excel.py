@@ -1,7 +1,7 @@
 """Dọn dữ liệu bẩn Excel an toàn (giữ nguyên file gốc và công thức).
 
 Các thao tác mặc định:
-- Xóa khoảng trắng thừa đầu/cuối và thu gọn khoảng trắng kép ở ô văn bản (bỏ qua công thức).
+- Xóa khoảng trắng thừa đầu/cuối và thu gọn khoảng trắng kép ở ô văn bản (bỏ qua công thức, giữ chỗ xuống dòng).
 - Chuẩn hóa các chuỗi ngày rõ ràng về định dạng dd/mm/yyyy (kiểu date thật của Excel).
 - Đánh dấu vàng nhạt các dòng trùng lặp hoàn toàn (không tự xóa mất dòng).
 - Xuất ra bản sao mới `<ten_file>_clean.xlsx` và báo cáo `<ten_file>_clean.md`.
@@ -17,6 +17,7 @@ import datetime as dt
 import re
 import sys
 from collections import Counter
+from contextlib import closing
 from pathlib import Path
 
 import openpyxl
@@ -48,8 +49,19 @@ def parse_clean_date(text: str) -> dt.date | None:
     return None
 
 
+def clean_text(text: str) -> str:
+    """Bỏ khoảng trắng đầu/cuối và khoảng trắng kép trong từng dòng; giữ chỗ xuống dòng (Alt+Enter) trong ô."""
+    return "\n".join(" ".join(dong.split()) for dong in text.splitlines()).strip()
+
+
 def clean_workbook(xlsx_path: Path, out_xlsx: Path) -> tuple[list[str], dict[str, int]]:
-    wb = openpyxl.load_workbook(xlsx_path, data_only=False)
+    with closing(openpyxl.load_workbook(xlsx_path, data_only=False)) as wb:
+        ket_qua = _clean(wb)
+        wb.save(out_xlsx)
+        return ket_qua
+
+
+def _clean(wb: openpyxl.Workbook) -> tuple[list[str], dict[str, int]]:
     stats = Counter()
     notes: list[str] = []
 
@@ -67,7 +79,7 @@ def clean_workbook(xlsx_path: Path, out_xlsx: Path) -> tuple[list[str], dict[str
             for cell in row:
                 val = cell.value
                 if isinstance(val, str) and not val.startswith("="):
-                    cleaned = " ".join(val.replace("\u00a0", " ").split())
+                    cleaned = clean_text(val)
                     if cleaned != val:
                         cell.value = cleaned
                         sheet_trimmed += 1
@@ -108,13 +120,13 @@ def clean_workbook(xlsx_path: Path, out_xlsx: Path) -> tuple[list[str], dict[str
         else:
             notes.append(f"- Sheet `{sheet_name}`: không phát hiện lỗi cần dọn.")
 
-    wb.save(out_xlsx)
     return notes, dict(stats)
 
 
 def main() -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
+    for luong in (sys.stdout, sys.stderr):
+        if hasattr(luong, "reconfigure"):
+            luong.reconfigure(encoding="utf-8", errors="replace")
 
     parser = argparse.ArgumentParser(description="Dọn dữ liệu Excel và xuất bản sao _clean.xlsx.")
     parser.add_argument("input_file", help="Đường dẫn file .xlsx gốc")

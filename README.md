@@ -19,7 +19,7 @@ Plugin gồm ba phần:
 
 Cài nhanh trên Windows:
 
-1. Cài **Python 3.9+** (tích "Add python.exe to PATH") và **Git**.
+1. Cài **Python 3.10+** (tích "Add python.exe to PATH") và **Git**.
 2. `git clone https://github.com/ngquochuy1981/tienphong_skill.git "%USERPROFILE%\.gemini\config\plugins\xd-core-engines"`
 3. Bấm đúp **`CAI-DAT-WINDOWS.bat`**, rồi khởi động lại Antigravity.
 
@@ -57,11 +57,12 @@ TVGS-XayDung\
     02-md\                 bản Markdown của đầu vào
     03-ket-qua-md\         bản thảo báo cáo do AI viết
     04-bao-cao\            báo cáo hoàn chỉnh Word / PDF / Excel
+    sao-luu\               bản sao Excel nhật ký trước mỗi lần điền thời tiết
 ```
 
 ## Việc cần làm sau khi cài
 
-1. Điền `ho_so.yaml`.
+1. Điền `ho_so.yaml` (họ tên, đơn vị, địa danh; mặc định để trống).
 2. Chép mẫu báo cáo đang dùng vào các thư mục con của `mau\`.
 3. Mở `thu-vien-phap-ly\DANH_MUC.csv`, tải các văn bản ưu tiên 1 từ nguồn chính thức (vbpl.vn, Công báo, moc.gov.vn), đặt vào `goc\<nhóm>\` với tên file có số hiệu, ví dụ `207_2026_ND-CP.pdf`. Sau đó nói với AI: *"nạp văn bản mới và rà soát thư viện"*.
 4. Tạo công trình đầu tiên: nói với AI *"tạo thư mục cho công trình …"*, rồi điền phiếu thông tin.
@@ -87,6 +88,8 @@ python -m core_engines mau                                   :: liệt kê mẫu
 python -m core_engines homnay                                :: việc còn thiếu, lịch nghiệm thu 3 ngày tới
 python -m core_engines tuan phieu | lap                      :: báo cáo tuần (xem dưới)
 python -m core_engines nhatky "<công trình>" --tu … --den …  :: nhật ký TVGS
+python -m core_engines thoitiet "<công trình>" --tu … --den … [--dien-excel] :: thời tiết 3 buổi theo địa chỉ công trình
+python -m core_engines chuan-hoa-bao-cao "<thư mục>" --chi-kiem-tra :: rà lỗi báo cáo, phụ lục (bỏ cờ này thì ghi bản đã sửa _v2; --ghi-de mới sửa thẳng vào file)
 python -m core_engines duyet-anh "<thư mục ảnh>" "<excel>"     :: quét ảnh không OCR & xuất trang duyệt nhãn
 python -m core_engines anh-bao-cao "<thư mục ảnh>" "<excel>"   :: xuất HTML trung gian & dán ảnh full ô vào PL05 (_V1, _V2…)
 python -m core_engines kho-chu-thich [--nhap "<json>"]         :: xuất trang HTML quản lý kho chú thích dùng chung
@@ -107,7 +110,7 @@ python -m core_engines tuan phieu "<thư mục công trình>" --tu 01/06/2026
 python -m core_engines tuan lap "<thư mục công trình>\01-dau-vao\phieu-tuan_2026-06-01.xlsx"
 ```
 
-Kết quả nằm ở `04-bao-cao\`: báo cáo `.docx`, phụ lục `.xlsx`, nhật ký TVGS `.docx` của tuần (lấy từ file Excel nhật ký trong `01-dau-vao\`) và danh sách điểm cần bổ sung. Từ tuần thứ hai thêm `--ky-truoc "<phụ lục tuần trước>.xlsx"` vào lệnh `phieu`. Lệnh này viết theo đúng bố cục mẫu của dự án hiện tại; đổi mẫu thì phải chỉnh lại.
+Kết quả nằm ở `04-bao-cao\`: báo cáo `.docx`, phụ lục `.xlsx`, nhật ký TVGS `.docx` của tuần (lấy từ file Excel nhật ký trong `01-dau-vao\`) và danh sách điểm cần bổ sung. Từ tuần thứ hai thêm `--ky-truoc "<phụ lục tuần trước>.xlsx"` vào lệnh `phieu`. Mẫu có bố cục khác thì chép `config\bo_cuc_bao_cao_tuan.mau.yaml` vào cạnh mẫu Word, đặt tên `bo_cuc_bao_cao_tuan.yaml` rồi sửa vị trí các đoạn, các bảng.
 
 ## Nhật ký TVGS
 
@@ -120,7 +123,7 @@ Lấy từng dòng của file Excel nhật ký (trong `01-dau-vao\`, tên có ch
 ## Phạm vi và lưu ý
 
 - Chưa kiểm thử đầy đủ trên Windows và trong Antigravity.
-- Lệnh báo cáo tuần bám bố cục mẫu của dự án đầu tiên; mẫu bố cục khác phải sửa mã.
+- Lệnh báo cáo tuần bám bố cục mẫu của dự án đầu tiên; mẫu bố cục khác phải khai lại trong `bo_cuc_bao_cao_tuan.yaml` (xem mục Báo cáo tuần).
 - Repo công khai: **không đưa dữ liệu công trình, file mẫu, thông tin cá nhân vào repo.**
 - Không kèm một số script PDF/Word của bên thứ ba do giấy phép không cho phân phối; các lệnh ở trên không dùng đến chúng.
 
@@ -148,8 +151,26 @@ rules\AGENTS.md        quy tắc AI phải tuân theo và bảng định tuyến
 config\                bản mẫu hồ sơ người dùng, phiếu thông tin công trình
 data\                  danh mục văn bản pháp luật gợi ý, khung hồ sơ pháp lý
 scripts\cai_dat.py     script cài đặt
+requirements.txt       phiên bản thư viện Python đã ghim
+pyproject.toml         khai báo gói, cấu hình pytest và ruff (cho người sửa mã)
+tests\                 bộ kiểm thử
+.github\workflows\     CI: chạy kiểm tra trên Windows và Ubuntu, Python 3.10 và 3.12
 ```
+
+## Sửa mã
+
+Người dùng thường không cần phần này. Trong thư mục gốc của repo:
+
+```bat
+python -m pip install -e ".[windows,charts,dev]" -c requirements.txt
+python -m ruff check
+python -m pytest
+```
+
+Phải có `-e`. `tests\test_dong_bo.py` báo lỗi khi `skills\`, `rules\AGENTS.md`, `README.md` và lệnh `core_engines` không khớp nhau: thêm skill hoặc lệnh thì cập nhật cả tài liệu.
 
 *Ghi nguồn 28 skill bổ sung:* Việt hóa và điều chỉnh cho TVGS Việt Nam từ [Constructelligence (`constructelligence-lab/construction-agent-skills`)](https://github.com/constructelligence-lab/construction-agent-skills), giấy phép [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-Cập nhật skill Humanizer từ bản gốc `blader/humanizer`: `python scripts\cap_nhat_humanizer.py`.
+Phiên bản thư viện Python được ghim trong `requirements.txt`; script cài đặt chỉ cài gói còn thiếu, không đổi gói đã có. Dữ liệu OCR (`vie`, `eng`) tải theo một commit cố định và phải khớp SHA-256.
+
+Skill Humanizer cũng được ghim theo một commit của `blader/humanizer`. `python scripts\cap_nhat_humanizer.py` khôi phục đúng bản đó; thêm `--commit <mã 40 ký tự>` để xem bản khác thay đổi gì trước khi nâng (cách nâng ghi ở đầu script).

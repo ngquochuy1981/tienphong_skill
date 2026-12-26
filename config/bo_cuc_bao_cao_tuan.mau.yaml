@@ -1,0 +1,42 @@
+# Bố cục mẫu báo cáo tuần: lệnh `tuan phieu`, `tuan lap` dựa vào đây để biết ô nào điền vào đâu.
+#
+# Mẫu Word hoặc phụ lục của bạn khác bố cục này thì chép file này vào cạnh mẫu Word, đặt tên bo_cuc_bao_cao_tuan.yaml
+# (mau/bao-cao-dinh-ky/, hoặc <công trình>/00-thong-tin/mau/bao-cao-dinh-ky/), rồi sửa bản chép.
+# Có thể chỉ giữ lại phần cần đổi (doan_word hoặc phu_luc_03); phần không có thì dùng như ở đây.
+
+# Các đoạn đánh giá trong file Word.
+#   khoa     mã ô trong sheet Danh_gia của phiếu; đổi mã thì phiếu cũ không dùng lại được
+#   muc      tên mục hiện trong phiếu và trong danh sách cần bổ sung
+#   doan     số thứ tự của đoạn trong thân văn bản, tính từ 0 (mỗi bảng cũng tính là một)
+#   bat_dau  đoạn đó phải bắt đầu bằng chữ này, nếu không lệnh dừng và báo mẫu đã đổi
+#   giu      giữ nguyên phần đầu đoạn đến hết chữ này, chỉ thay phần sau ("" = thay cả đoạn)
+doan_word:
+  - {khoa: m1, muc: "1. Sự phù hợp về quy mô, công năng", doan: 31, bat_dau: "Quy mô, công năng", giu: ""}
+  - {khoa: m2_hh_nhansu, muc: "2.1b Gói thi công: năng lực chỉ huy trưởng, cán bộ", doan: 38, bat_dau: "Chỉ huy trưởng", giu: ""}
+  - {khoa: m2_hh_may, muc: "2.1c Gói thi công: máy móc, thiết bị", doan: 40, bat_dau: "Máy móc", giu: ""}
+  - {khoa: m2_tv_nhansu, muc: "2.2b Gói thí nghiệm: năng lực cán bộ", doan: 46, bat_dau: "Chủ trì thí nghiệm", giu: ""}
+  - {khoa: m2_tv_may, muc: "2.2c Gói thí nghiệm: máy móc, thiết bị", doan: 48, bat_dau: "Máy móc", giu: ""}
+  - {khoa: m3_hh_tiendo, muc: "3.1a Gói thi công: đánh giá khối lượng, tiến độ", doan: 52, bat_dau: "Đánh giá về khối lượng", giu: "thực hiện: "}
+  - {khoa: m3_hh_cham, muc: "3.1a Gói thi công: nguyên nhân chậm tiến độ", doan: 53, bat_dau: "Nguyên nhân chậm", giu: "tiến độ: "}
+  - {khoa: m3_hh_tochuc, muc: "3.1b Gói thi công: tổ chức thi công", doan: 55, bat_dau: "Công tác tổ chức", giu: ""}
+  - {khoa: m3_hh_antoan, muc: "3.1c Gói thi công: an toàn, vệ sinh môi trường", doan: 57, bat_dau: "Nhà thầu tuân thủ", giu: ""}
+  - {khoa: m3_tv_tiendo, muc: "3.2a Gói thí nghiệm: đánh giá khối lượng, tiến độ", doan: 60, bat_dau: "Đánh giá về khối lượng", giu: "thực hiện: "}
+  - {khoa: m3_tv_cham, muc: "3.2a Gói thí nghiệm: nguyên nhân chậm tiến độ", doan: 61, bat_dau: "Nguyên nhân chậm", giu: "tiến độ: "}
+  - {khoa: m3_tv_tochuc, muc: "3.2b Gói thí nghiệm: tổ chức thi công", doan: 63, bat_dau: "Phù hợp so với", giu: ""}
+  - {khoa: m3_tv_antoan, muc: "3.2c Gói thí nghiệm: an toàn", doan: 65, bat_dau: "Nhà thầu tuân thủ", giu: ""}
+  - {khoa: m4, muc: "4. Công tác thí nghiệm, kiểm tra vật liệu", doan: 67, bat_dau: "Nhà thầu thực hiện", giu: ""}
+  - {khoa: m5, muc: "5. Công việc được nghiệm thu", doan: 69, bat_dau: "Các công việc", giu: ""}
+  - {khoa: m6, muc: "6. Thay đổi thiết kế", doan: 70, bat_dau: "6. Thống kê", giu: "kỳ báo cáo: "}
+  - {khoa: m7, muc: "7. Tồn tại, khiếm khuyết, sự cố", doan: 71, bat_dau: "7. Thống kê", giu: "theo quy định: "}
+  - {khoa: m8, muc: "8. Đề xuất, kiến nghị với nhà thầu", doan: 74, bat_dau: "Tập trung công tác", giu: ""}
+
+# Các bảng trong sheet PL03 của phụ lục Excel, từ trên xuống.
+#   loai       chữ ở cột "Loại" trong sheet Vat_lieu_TN của phiếu
+#   ten        tên hiện trong danh sách cần bổ sung
+#   hang_dau   hàng dữ liệu đầu tiên của bảng trong phụ lục
+#   so_hang    số hàng dữ liệu mẫu để sẵn (nhiều hơn thì lệnh tự chèn thêm hàng)
+#   dong_phieu số dòng trống tạo sẵn trong phiếu
+phu_luc_03:
+  - {loai: "vật liệu", ten: "vật liệu nhập về", hang_dau: 11, so_hang: 2, dong_phieu: 6}
+  - {loai: "thí nghiệm", ten: "thí nghiệm hiện trường", hang_dau: 14, so_hang: 1, dong_phieu: 4}
+  - {loai: "cọc thí nghiệm", ten: "cọc thí nghiệm", hang_dau: 21, so_hang: 1, dong_phieu: 1}

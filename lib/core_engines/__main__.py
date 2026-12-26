@@ -7,6 +7,8 @@ import json
 import sys
 from pathlib import Path
 
+from .exceptions import DocumentEngineError
+
 
 def _utf8() -> None:
     for luong in (sys.stdout, sys.stderr):
@@ -80,11 +82,19 @@ def _lenh_topdf(a: argparse.Namespace) -> None:
     print(f"Đã tạo: {ra}")
 
 
+def _la_tep(chuoi: str) -> bool:
+    """Chuỗi JSON dài hoặc có ký tự lạ làm Path.exists() báo lỗi thay vì trả về False."""
+    try:
+        return Path(chuoi).exists()
+    except (OSError, ValueError):
+        return False
+
+
 def _lenh_render(a: argparse.Namespace) -> None:
     from . import DocxEngine, ExcelEngine, PdfEngine, PptxEngine
 
     mau = Path(a.template)
-    du_lieu = json.loads(Path(a.data_json).read_text(encoding="utf-8-sig") if Path(a.data_json).exists() else a.data_json)
+    du_lieu = json.loads(Path(a.data_json).read_text(encoding="utf-8-sig") if _la_tep(a.data_json) else a.data_json)
     duoi = mau.suffix.lower()
     eng = {".docx": DocxEngine, ".xlsx": ExcelEngine, ".xlsm": ExcelEngine, ".pptx": PptxEngine,
            ".html": PdfEngine, ".txt": PdfEngine}.get(duoi)
@@ -235,17 +245,24 @@ def _lenh_homnay(a: argparse.Namespace) -> None:
     print(ra_soat(a.cong_trinh, a.ngay))
 
 
+# (tên import, tên gói pip) – phải khớp THU_VIEN trong scripts/cai_dat.py
+THU_VIEN = [
+    ("docx", "python-docx"), ("docxtpl", "docxtpl"), ("openpyxl", "openpyxl"), ("pptx", "python-pptx"),
+    ("pypdf", "pypdf"), ("pdfplumber", "pdfplumber"), ("reportlab", "reportlab"), ("jinja2", "jinja2"),
+    ("PIL", "pillow"), ("yaml", "pyyaml"), ("pymupdf", "pymupdf"), ("pytesseract", "pytesseract"),
+    ("pillow_heif", "pillow-heif"), ("pandas", "pandas"), ("matplotlib", "matplotlib"), ("seaborn", "seaborn"),
+]
+
+
 def _lenh_kiem_tra(a: argparse.Namespace) -> None:
     import importlib
 
     from . import ocr
     from .cong_trinh import khoi_tao_du_lieu
-    from .van_phong import _com, tim_soffice
+    from .van_phong import co_word, tim_soffice
 
     print(f"Python {sys.version.split()[0]} tại {sys.executable}")
-    for mod, ten in [("docx", "python-docx"), ("docxtpl", "docxtpl"), ("openpyxl", "openpyxl"), ("pptx", "python-pptx"),
-                     ("pdfplumber", "pdfplumber"), ("pypdf", "pypdf"), ("fitz", "pymupdf"), ("reportlab", "reportlab"),
-                     ("PIL", "pillow"), ("yaml", "pyyaml"), ("pytesseract", "pytesseract")]:
+    for mod, ten in THU_VIEN + ([("win32com", "pywin32")] if sys.platform == "win32" else []):
         try:
             importlib.import_module(mod)
             print(f"  [OK] {ten}")
@@ -253,10 +270,7 @@ def _lenh_kiem_tra(a: argparse.Namespace) -> None:
             print(f"  [THIẾU] {ten}  ->  pip install {ten}")
     ok, thong_bao = ocr.san_sang()
     print(f"  [{'OK' if ok else 'THIẾU'}] OCR tiếng Việt: {thong_bao}")
-    word = _com("Word.Application")
-    if word is not None:
-        word.Quit()
-    xuat_pdf = "Microsoft Word" if word is not None else ("LibreOffice" if tim_soffice() else None)
+    xuat_pdf = "Microsoft Word" if co_word() else ("LibreOffice" if tim_soffice() else None)
     print(f"  [{'OK' if xuat_pdf else 'LƯU Ý'}] Xuất PDF: {xuat_pdf or 'không có Word/LibreOffice – md2pdf sẽ tự dựng PDF (trình bày đơn giản hơn)'}")
     print(f"Thư mục dữ liệu: {khoi_tao_du_lieu()}")
 
@@ -272,6 +286,7 @@ def _lenh_anh_bao_cao(a: argparse.Namespace) -> None:
         doc_cong_viec_pl02,
         don_phien_ban_cu,
         ghi_nhan_anh_da_dung,
+        luu_md5_vao_chi_muc,
         nap_nhan_tu_json,
         phien_ban_tiep_theo,
         quet_thu_muc_anh,
@@ -301,6 +316,7 @@ def _lenh_anh_bao_cao(a: argparse.Namespace) -> None:
         print(f"Đã lập chỉ mục (không OCR): {len(ds_anh)} ảnh -> bộ nhớ đệm: {tep_cache}")
         ds_chon = chon_anh_demo(ds_anh, ds_cv, nhom=a.nhom, toi_da=a.toi_da, ky_bao_cao=ky_bao_cao)
 
+    luu_md5_vao_chi_muc(a.thu_muc_anh, ds_anh)
     if not ds_chon:
         raise ValueError("Không có ảnh mới nào (chưa dùng ở kỳ trước) khớp điều kiện lọc.")
 
@@ -314,21 +330,30 @@ def _lenh_anh_bao_cao(a: argparse.Namespace) -> None:
         tep_xlsx = Path(f"{goc_phien_ban}.xlsx")
         dan_anh_vao_pl05(a.excel_mau, ds_chon, tep_xlsx)
         ghi_nhan_anh_da_dung(ds_chon, a.excel_mau)
+        luu_md5_vao_chi_muc(a.thu_muc_anh, ds_chon)
         print(f"Đã dán {len(ds_chon)} ảnh vào PL05: {tep_xlsx}")
 
-    da_xoa = don_phien_ban_cu(a.excel_mau, giu_lai=2)
-    if da_xoa:
-        print("Đã dọn phiên bản cũ:", ", ".join(p.name for p in da_xoa))
+        # chỉ dọn khi đã có bản Excel mới; --chi-html là xem thử, không được xóa gì
+        da_xoa = don_phien_ban_cu(a.excel_mau, giu_lai=2)
+        if da_xoa:
+            print("Đã dọn phiên bản cũ:", ", ".join(p.name for p in da_xoa))
 
 
 def _lenh_duyet_anh(a: argparse.Namespace) -> None:
-    from .anh_hien_truong import _ten_ky_bao_cao, doc_cong_viec_pl02, quet_thu_muc_anh, xuat_html_duyet_nhan
+    from .anh_hien_truong import (
+        _ten_ky_bao_cao,
+        doc_cong_viec_pl02,
+        luu_md5_vao_chi_muc,
+        quet_thu_muc_anh,
+        xuat_html_duyet_nhan,
+    )
 
     ds_anh, _ = quet_thu_muc_anh(a.thu_muc_anh, luu_bo_nho=True, lam_lai=a.lam_lai)
     ds_cv = doc_cong_viec_pl02(a.excel_mau)
     mau = Path(a.excel_mau).resolve()
     tep_html = Path(a.out) if a.out else mau.parent / f"{mau.stem}_DuyetAnh.html"
     xuat_html_duyet_nhan(ds_anh, ds_cv, tep_html, ky_bao_cao=_ten_ky_bao_cao(a.excel_mau))
+    luu_md5_vao_chi_muc(a.thu_muc_anh, ds_anh)
     print(f"Đã xuất trang duyệt & gắn nhãn ({len(ds_anh)} ảnh): {tep_html}")
 
 
@@ -350,6 +375,7 @@ def _lenh_chuan_hoa_bao_cao(a: argparse.Namespace) -> None:
         chi_kiem_tra=a.chi_kiem_tra,
         xuat_html=a.xuat_html,
         gom_tuan=a.gom_tuan,
+        ghi_de=a.ghi_de,
     )
     if not logs:
         print("Không phát hiện lỗi cần chuẩn hóa.")
@@ -453,7 +479,7 @@ def main() -> None:
     s = sub.add_parser("thoitiet", help="Lấy thời tiết 3 buổi (Open-Meteo) theo địa chỉ công trình")
     s.add_argument("cong_trinh", nargs="?", help="thư mục công trình (đọc dia_diem/toa_do trong thong_tin_cong_trinh.yaml)")
     s.add_argument("--dia-chi", help="địa chỉ khu vực thi công (dùng thay hoặc khi chưa có thư mục công trình)")
-    s.add_argument("--toa-do", help="tọa độ công trình dạng 'lat, lon' hoặc DMS (vd: 16°04'35.8\"N 108°09'30.9\"E)")
+    s.add_argument("--toa-do", help="tọa độ công trình dạng 'lat, lon' hoặc DMS (vd: 21°01'42.0\"N 105°51'15.0\"E)")
     s.add_argument("--tu", help="từ ngày dd/mm/yyyy (mặc định: hôm nay)")
     s.add_argument("--den", help="đến ngày dd/mm/yyyy (mặc định: bằng --tu)")
     s.add_argument("--dien-excel", action="store_true", help="tự điền vào các ô trống Sáng/Chiều/Tối và NĐ trong Excel nhật ký")
@@ -495,6 +521,8 @@ def main() -> None:
     s.add_argument("--chi-kiem-tra", action="store_true", help="Chỉ kiểm tra và liệt kê lỗi, không sửa file")
     s.add_argument("--xuat-html", action="store_true", help="Xuất HTML trọn bộ cho phụ lục .xlsx (mặc định chỉ xuất báo cáo tháng)")
     s.add_argument("--gom-tuan", action="store_true", help="Xuất thêm HTML cho các phụ lục trong thư mục Báo cáo tuần")
+    s.add_argument("--ghi-de", "--in-place", action="store_true",
+                   help="Sửa thẳng vào file (mặc định ghi bản mới _v2, _v3…; không áp dụng cho 01-dau-vao)")
     s.set_defaults(ham=_lenh_chuan_hoa_bao_cao)
 
     s = sub.add_parser("kiem-tra", help="Kiểm tra cài đặt và tạo thư mục dữ liệu")
@@ -506,7 +534,7 @@ def main() -> None:
     except PermissionError as exc:
         sys.exit(f"[LỖI] Không ghi/đọc được file {exc.filename}. Thường do file đang mở trong Word/Excel: "
                  "đóng file rồi chạy lại.")
-    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+    except (FileNotFoundError, ValueError, RuntimeError, DocumentEngineError) as exc:
         sys.exit(f"[LỖI] {exc}")
 
 

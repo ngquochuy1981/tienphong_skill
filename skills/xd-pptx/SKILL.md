@@ -24,7 +24,7 @@ Ví dụ `data.json`:
 {
   "ky_bao_cao": "Tháng 11/2026",
   "ty_le_hoan_thanh": "62%",
-  "image_tien_do": "C:/Users/Phong/TVGS-XayDung/cong-trinh/nha-a1/04-bao-cao/bieu-do-tien-do.png"
+  "image_tien_do": "C:/Users/<tên máy>/TVGS-XayDung/cong-trinh/nha-a1/04-bao-cao/bieu-do-tien-do.png"
 }
 ```
 

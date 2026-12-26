@@ -32,10 +32,10 @@ co_chu: 13
 ---
 
 :::quoc-hieu
-co_quan_chu_quan: VIỆN KHOA HỌC CÔNG NGHỆ XÂY DỰNG
-co_quan: PHÂN VIỆN MIỀN TRUNG
+co_quan_chu_quan: TÊN CƠ QUAN CHỦ QUẢN
+co_quan: TÊN ĐƠN VỊ TƯ VẤN GIÁM SÁT
 so: 12/BC-TVGS
-dia_danh_ngay: Đà Nẵng, ngày 05 tháng 12 năm 2026
+dia_danh_ngay: Hà Nội, ngày 05 tháng 12 năm 2026
 :::
 
 # BÁO CÁO …                      ← tiêu đề cấp 1 tự căn giữa
@@ -54,7 +54,7 @@ dia_danh_ngay: Đà Nẵng, ngày 05 tháng 12 năm 2026
 (Ký, ghi rõ họ tên) | (Ký, ghi rõ họ tên)
 |
 |
-Trần Văn B | Nguyễn Tiên Phong
+Nguyễn Văn A | Trần Văn B
 :::
 ```
 

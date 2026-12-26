@@ -1,0 +1,46 @@
+# Cài để phát triển, chạy trong thư mục gốc của repo:
+#     python -m pip install -e ".[windows,charts,dev]" -c requirements.txt
+# Phải có -e: config/, data/, tessdata/ nằm cạnh lib/, không nằm trong package nên cài kiểu thường sẽ thiếu.
+# Người dùng cuối vẫn cài bằng CAI-DAT-WINDOWS.bat. Phiên bản từng gói ghim ở requirements.txt.
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xd-core-engines"
+version = "3.0.0"   # trùng plugin.json
+description = "Bộ công cụ tài liệu cho kỹ sư tư vấn giám sát xây dựng"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "python-docx",
+    "docxtpl",
+    "openpyxl",
+    "python-pptx",
+    "pypdf",
+    "pdfplumber",
+    "reportlab",
+    "jinja2",
+    "pillow",
+    "pyyaml",
+    "pymupdf",
+    "pytesseract",
+    "pillow-heif",
+    "pandas",
+]
+
+[project.optional-dependencies]
+windows = ["pywin32; sys_platform == 'win32'"]   # điều khiển Word/Excel/PowerPoint
+charts = ["matplotlib", "seaborn"]               # plot_charts.py
+dev = ["pytest==9.2.0", "ruff==0.17.8", "packaging"]
+
+[tool.setuptools.packages.find]
+where = ["lib"]
+namespaces = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]   # lỗi thật: cú pháp, tên không tồn tại, import/biến thừa

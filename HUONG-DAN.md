@@ -1,6 +1,6 @@
 # Hướng dẫn cài đặt, sử dụng và nâng cấp công cụ trợ lý giám sát
 
-Dành cho anh Phong. Máy Windows, dùng Antigravity. Không cần biết lập trình.
+Dành cho kỹ sư tư vấn giám sát. Máy Windows, dùng Antigravity. Không cần biết lập trình.
 
 Cách dùng chính: **anh nói bằng tiếng Việt, AI làm**. Trong tài liệu này, câu trong khung xám là câu anh chép và dán vào khung chat của Antigravity.
 

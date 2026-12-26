@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import math
+import re
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any
@@ -13,10 +15,53 @@ from .models import DocumentMetadata, ExtractionResult, TableData
 logger = logging.getLogger(__name__)
 
 
+_TIEN_TE = re.compile(r"vnđ|vnd|đồng|đ|₫|usd|\$|€", re.IGNORECASE)
+_MOI_DON_VI = re.compile(r"/\s*[^\W\d_]\w*\.?\s*$")   # "150.000 đ/m3" -> bỏ "/m3"
+
+
+def doc_so(chuoi: str | None) -> float | None:
+    """Đọc số ghi kiểu Việt Nam (15.000.000,5) hoặc quốc tế (15,000,000.5).
+
+    Ô trống hoặc không có chữ số -> None; có chữ số nhưng không đọc được -> ValueError.
+    Chỉ có một dấu và đúng 3 chữ số phía sau ("150.000", "12,500") thì hiểu là hàng nghìn.
+    """
+    goc = (chuoi or "").strip()
+    if not re.search(r"\d", goc):
+        return None
+    loi = ValueError(f"không đọc được số: {goc!r}")
+    if re.fullmatch(r"[+-]?\d+(\.\d+)?[eE][+-]?\d+", goc):
+        return float(goc)
+    s = re.sub(r"\s+", "", _TIEN_TE.sub("", _MOI_DON_VI.sub("", goc))).rstrip(".,")
+    am = s.startswith("-")
+    s = s[1:] if s[:1] in ("-", "+") else s
+    if not re.fullmatch(r"[\d.,]+", s):
+        raise loi
+    thap_phan = ""
+    if "." in s and "," in s:
+        nghin, thap_phan = (".", ",") if s.rfind(",") > s.rfind(".") else (",", ".")
+    else:
+        nghin = "," if "," in s else "."
+        dau, _, sau = s.partition(nghin)
+        la_nghin = s.count(nghin) > 1 or (len(sau) == 3 and 1 <= len(dau) <= 3 and dau != "0")
+        if nghin in s and not la_nghin:
+            nghin, thap_phan = "", nghin
+    nguyen, _, le = s.partition(thap_phan) if thap_phan else (s, "", "")
+    if nghin and nghin in nguyen:
+        if not re.fullmatch(rf"\d{{1,3}}(?:{re.escape(nghin)}\d{{3}})+", nguyen):
+            raise loi
+        nguyen = nguyen.replace(nghin, "")
+    if not re.fullmatch(r"\d*", nguyen) or not re.fullmatch(r"\d*", le):
+        raise loi
+    so = float(f"{nguyen or '0'}.{le or '0'}")
+    return -so if am else so
+
+
 def format_vnd(value: Any) -> str:
     """Format số tiền sang chuẩn VNĐ (VD: 15000000 -> '15.000.000 VNĐ')."""
     try:
-        num = float(str(value).replace(",", "").replace(".", "").strip())
+        num = doc_so(value) if isinstance(value, str) else float(value)
+        if num is None or isinstance(value, bool) or not math.isfinite(num):
+            return str(value)
         formatted = f"{num:,.0f}".replace(",", ".")
         return f"{formatted} VNĐ"
     except (ValueError, TypeError):

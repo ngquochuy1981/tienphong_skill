@@ -10,7 +10,8 @@ Các cột tùy chọn:
   previous_certified   giá trị đã xác nhận kỳ trước của dòng đó (để đối chiếu cột 'previous')
   claimed_to_date      giá trị lũy kế người lập tự cộng (để kiểm tra phép cộng)
 
-Cột tiền có thể chứa ký hiệu tiền tệ và dấu phân cách hàng nghìn.
+Cột tiền có thể chứa ký hiệu tiền tệ và viết kiểu Việt Nam (15.000.000,5) hoặc quốc tế
+(15,000,000.5). "150.000" và "150,000" đều hiểu là một trăm năm mươi nghìn.
 """
 
 from __future__ import annotations
@@ -22,17 +23,61 @@ import sys
 from pathlib import Path
 
 
+_TIEN_TE = re.compile(r"vnđ|vnd|đồng|đ|₫|usd|\$|€", re.IGNORECASE)
+_MOI_DON_VI = re.compile(r"/\s*[^\W\d_]\w*\.?\s*$")   # "150.000 đ/m3" -> bỏ "/m3"
+
+
+def doc_so(chuoi: str | None) -> float | None:
+    """Đọc số ghi kiểu Việt Nam (15.000.000,5) hoặc quốc tế (15,000,000.5).
+
+    Ô trống hoặc không có chữ số -> None; có chữ số nhưng không đọc được -> ValueError.
+    Chỉ có một dấu và đúng 3 chữ số phía sau ("150.000", "12,500") thì hiểu là hàng nghìn.
+    """
+    goc = (chuoi or "").strip()
+    if not re.search(r"\d", goc):
+        return None
+    loi = ValueError(f"không đọc được số: {goc!r}")
+    if re.fullmatch(r"[+-]?\d+(\.\d+)?[eE][+-]?\d+", goc):
+        return float(goc)
+    s = re.sub(r"\s+", "", _TIEN_TE.sub("", _MOI_DON_VI.sub("", goc))).rstrip(".,")
+    am = s.startswith("-")
+    s = s[1:] if s[:1] in ("-", "+") else s
+    if not re.fullmatch(r"[\d.,]+", s):
+        raise loi
+    thap_phan = ""
+    if "." in s and "," in s:
+        nghin, thap_phan = (".", ",") if s.rfind(",") > s.rfind(".") else (",", ".")
+    else:
+        nghin = "," if "," in s else "."
+        dau, _, sau = s.partition(nghin)
+        la_nghin = s.count(nghin) > 1 or (len(sau) == 3 and 1 <= len(dau) <= 3 and dau != "0")
+        if nghin in s and not la_nghin:
+            nghin, thap_phan = "", nghin
+    nguyen, _, le = s.partition(thap_phan) if thap_phan else (s, "", "")
+    if nghin and nghin in nguyen:
+        if not re.fullmatch(rf"\d{{1,3}}(?:{re.escape(nghin)}\d{{3}})+", nguyen):
+            raise loi
+        nguyen = nguyen.replace(nghin, "")
+    if not re.fullmatch(r"\d*", nguyen) or not re.fullmatch(r"\d*", le):
+        raise loi
+    so = float(f"{nguyen or '0'}.{le or '0'}")
+    return -so if am else so
+
+
 def money(value: str | None) -> float:
-    text = re.sub(r"[^\d.\-]", "", value or "")
-    return float(text) if text not in {"", "-", "."} else 0.0
+    return doc_so(value) or 0.0
 
 
 def main() -> int:
+    for luong in (sys.stdout, sys.stderr):
+        if hasattr(luong, "reconfigure"):
+            luong.reconfigure(encoding="utf-8", errors="replace")
+
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("csv", type=Path)
     parser.add_argument("--retention", type=float, required=True, help="tỷ lệ giữ lại bảo hành (%%) trên khối lượng hoàn thành")
     parser.add_argument("--stored-retention", type=float, help="tỷ lệ giữ lại (%%) trên vật tư tập kết (mặc định bằng --retention)")
-    parser.add_argument("--claimed-total", type=float, help="tổng giá trị sau khi trừ giữ lại do bên đề nghị ghi")
+    parser.add_argument("--claimed-total", type=money, help="tổng giá trị sau khi trừ giữ lại do bên đề nghị ghi")
     args = parser.parse_args()
     stored_rate = args.retention if args.stored_retention is None else args.stored_retention
 
@@ -49,7 +94,13 @@ def main() -> int:
     print(f"{'Mục':<6} {'Giá trị HĐ':>14} {'Lũy kế':>14} {'%':>6} {'Còn lại':>14}")
     for row in rows:
         item = row["item"].strip()
-        sched, prev, this, stored = (money(row[k]) for k in ("scheduled_value", "previous", "this_period", "stored"))
+        try:
+            sched, prev, this, stored = (money(row[k]) for k in ("scheduled_value", "previous", "this_period", "stored"))
+            cert = doc_so(row.get("previous_certified"))
+            claimed = doc_so(row.get("claimed_to_date"))
+        except ValueError as exc:
+            findings.append((item, f"{exc}; CẢ DÒNG CHƯA CỘNG VÀO TỔNG, sửa rồi chạy lại", 0.0))
+            continue
         work = prev + this
         to_date = work + stored
         pct = to_date / sched * 100 if sched else 0.0
@@ -64,12 +115,10 @@ def main() -> int:
             findings.append((item, f"đã đề nghị {pct:.0f}% giá trị hợp đồng (vượt 100%)", to_date - sched))
         if this < 0:
             findings.append((item, "giá trị kỳ này âm: giảm khối lượng đã ghi nhận trước đó", -this))
-        if "previous_certified" in row and row["previous_certified"].strip():
-            cert = money(row["previous_certified"])
+        if cert is not None:
             if abs(cert - prev) > 0.005:
                 findings.append((item, f"lũy kế kỳ trước {prev:,.2f} không khớp số đã duyệt kỳ trước {cert:,.2f}", prev - cert))
-        if "claimed_to_date" in row and row["claimed_to_date"].strip():
-            claimed = money(row["claimed_to_date"])
+        if claimed is not None:
             if abs(claimed - to_date) > 0.005:
                 findings.append((item, f"lũy kế tự ghi {claimed:,.2f}; tính lại (kỳ trước + kỳ này + vật tư) = {to_date:,.2f}", claimed - to_date))
 

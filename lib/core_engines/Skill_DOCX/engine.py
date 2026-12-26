@@ -17,7 +17,6 @@ Tính năng:
 from __future__ import annotations
 
 import logging
-import re
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +33,6 @@ logger = logging.getLogger(__name__)
 
 try:
     from docx import Document
-    from docx.shared import Pt
 except ImportError as exc:
     raise ImportError(
         "Thiếu thư viện DOCX. Chạy: pip install python-docx"
@@ -179,8 +177,8 @@ class DocxEngine(BaseDocumentEngine):
             TemplateError: Nếu template không tồn tại hoặc render thất bại.
         """
         try:
-            import jinja2
             from docxtpl import DocxTemplate
+            from jinja2.sandbox import SandboxedEnvironment
         except ImportError as exc:
             raise ImportError(
                 "Thiếu thư viện template. Chạy: pip install docxtpl jinja2"
@@ -193,7 +191,8 @@ class DocxEngine(BaseDocumentEngine):
             raise TemplateError(f"Không tìm thấy template: {template_path}")
 
         try:
-            jinja_env = jinja2.Environment()
+            # autoescape: dữ liệu có & < > không làm hỏng XML; sandbox: mẫu lạ không gọi được mã Python
+            jinja_env = SandboxedEnvironment(autoescape=True)
             jinja_env.filters["format_vnd"] = format_vnd
 
             tpl = DocxTemplate(str(template_path))

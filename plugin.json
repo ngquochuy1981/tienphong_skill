@@ -4,7 +4,7 @@
   "version": "3.0.0",
   "description": "Bộ công cụ cho kỹ sư tư vấn giám sát xây dựng trên Antigravity: chuyển PDF, Word, Excel, ảnh chụp sang Markdown; tra cứu thư viện luật – nghị định – thông tư – tiêu chuẩn xây dựng có trích điều khoản; lập báo cáo giám sát thi công, tiến độ, nhật ký, an toàn lao động, hồ sơ pháp lý và xuất ra Word, PDF, Excel.",
   "author": {
-    "name": "Nguyễn Tiên Phong"
+    "name": "XD Core Engines"
   },
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

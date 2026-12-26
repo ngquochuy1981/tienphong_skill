@@ -49,4 +49,5 @@ python -m core_engines kho-chu-thich [--nhap "<kho_chu_thich.json>"]
 ```
 
 - `duyet-anh`: quét nhanh toàn bộ thư mục ảnh (không chạy Tesseract OCR), lưu chỉ mục vào bộ nhớ đệm (`TVGS-XayDung\cache\`) và xuất trang HTML duyệt/sửa chú thích ảnh (`_DuyetAnh.html`), kèm danh sách chọn nhanh từ `PL02` và kho chú thích dùng chung (`kho_chu_thich.json`).
-- `anh-bao-cao`: luôn xuất file `.html` trung gian trước, sau đó chép file Excel mẫu sang bản `_V1`, `_V2`… ngay bên cạnh, dán ảnh full ô (`TwoCellAnchor`) vào sheet `PL05_Hình ảnh`, ghi nhận MD5 ảnh đã dùng (`anh_da_dung.json`) để không trùng lặp giữa các kỳ báo cáo, cập nhật chú thích mới vào `kho_chu_thich.json`, và tự động dọn các phiên bản cũ hơn (chỉ giữ bản gốc và 2 phiên bản `_V*` cuối).
+- `anh-bao-cao`: luôn xuất file `.html` trung gian trước, sau đó chép file Excel mẫu sang bản `_V1`, `_V2`… ngay bên cạnh, dán ảnh full ô (`TwoCellAnchor`) vào sheet `PL05_Hình ảnh`, ghi nhận MD5 ảnh đã dùng (`anh_da_dung.json`) để không trùng lặp giữa các kỳ báo cáo, cập nhật chú thích mới vào `kho_chu_thich.json`, và tự động dọn các phiên bản cũ hơn (chỉ giữ bản gốc và 2 phiên bản `_V*` có Excel cuối cùng). Ảnh của kỳ trước trong vùng ảnh PL05 được gỡ trước khi dán. `--chi-html` chỉ xuất trang xem thử, không dọn gì.
+- Thêm, thay ảnh trong thư mục sau lần quét đầu thì chạy với `--lam-lai` để quét lại.

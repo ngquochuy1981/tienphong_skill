@@ -6,10 +6,12 @@ import base64
 import html
 import os
 import re
+import shutil
 import zipfile
 import xml.etree.ElementTree as ET
 from collections import OrderedDict
 from copy import copy
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -17,57 +19,113 @@ from typing import Any
 import docx
 import openpyxl
 
+from .cau_hinh import doc_cau_hinh
+from .van_phong import chay_com
+from .xlsx_goc import TepXlsx
+
 NS_MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 NS_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 NS_XDR = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
 NS_A = "http://schemas.openxmlformats.org/drawingml/2006/main"
-NS_RD = "http://schemas.microsoft.com/office/spreadsheetml/2017/richdata"
 
 _PAT_TONG_CONG = re.compile(r"tổng cộng\s+\d+\s+công tác", flags=re.IGNORECASE)
 _PAT_TRIEN_KHAI = re.compile(r"triển khai\s+\d+\s+công tác", flags=re.IGNORECASE)
-_PAT_NCV = re.compile(r"(\d+(?:\.\d+)?)/2025/NCV/IBST/BCT")
 _PAT_TUAN_PREFIX = re.compile(r"^Tuần\s*\d+\s*:\s*", flags=re.IGNORECASE)
+_PAT_NGAY = re.compile(r"\d{2}/\d{2}/\d{4}")
+_CHU_NGAY = {"", "ngày", "nt", "nt ngày", "ngày nt", "nghiệm thu ngày", "ngày nghiệm thu"}
+_PAT_BAN = re.compile(r"(.+?)(?:_v(\d+))?", flags=re.IGNORECASE)   # anh-bao-cao đặt tên _V1, _V2
 
 
-def _chuan_hoa_hang_muc(v: Any) -> str:
+@dataclass
+class QuyTac:
+    """Quy tắc riêng của công trình, khai ở mục bao_cao.chuan_hoa trong thong_tin_cong_trinh.yaml."""
+
+    thay_so_hieu: list[tuple[str, str]] = field(default_factory=list)
+    sua_hang_muc: list[tuple[str, str]] = field(default_factory=list)
+    bo_duoi_hang_muc: list[str] = field(default_factory=list)
+
+
+def _doc_quy_tac(cong_trinh: Path) -> QuyTac:
+    ch = (doc_cau_hinh(cong_trinh).get("bao_cao") or {}).get("chuan_hoa") or {}
+
+    def cap(khoa: str) -> list[tuple[str, str]]:
+        ds = ch.get(khoa) or []
+        if not isinstance(ds, list) or not all(isinstance(d, dict) and d.get("tim") and d.get("thay") is not None for d in ds):
+            raise ValueError(f"Mục bao_cao.chuan_hoa.{khoa} trong thong_tin_cong_trinh.yaml phải là danh sách "
+                             'dạng - {tim: "chữ cũ", thay: "chữ mới"}')
+        return [(str(d["tim"]), str(d["thay"])) for d in ds]
+
+    duoi = ch.get("bo_duoi_hang_muc") or []
+    if not isinstance(duoi, list):
+        raise ValueError("Mục bao_cao.chuan_hoa.bo_duoi_hang_muc trong thong_tin_cong_trinh.yaml phải là danh sách")
+    return QuyTac(cap("thay_so_hieu"), cap("sua_hang_muc"), [str(d) for d in duoi if d])
+
+
+def _tim_cong_trinh(tep: Path) -> Path | None:
+    """Thư mục công trình chứa file: thư mục cha gần nhất có 00-thong-tin/thong_tin_cong_trinh.yaml."""
+    return next((t for t in tep.resolve().parents if (t / "00-thong-tin" / "thong_tin_cong_trinh.yaml").exists()), None)
+
+
+def _chuan_hoa_hang_muc(v: Any, quy_tac: QuyTac) -> str:
     s = re.sub(r"\s+", " ", str(v or "")).strip()
     s = re.sub(r"\s*\(Đợt\s*\d+\)\s*$", "", s, flags=re.IGNORECASE)
-    s = re.sub(r"/Cọc BTCT 25x25cm$", "", s, flags=re.IGNORECASE)
-    s = s.replace("Sân đường xung quang nhà là việc BTL", "Sân đường xung quanh nhà làm việc BTL")
     s = re.sub(r"\s*/\s*", "/", s)
+    for duoi in quy_tac.bo_duoi_hang_muc:
+        s = re.sub(re.escape(duoi) + "$", "", s, flags=re.IGNORECASE).strip()
+    for tim, thay in quy_tac.sua_hang_muc:
+        s = s.replace(tim, thay)
     return s
 
 
-def _gop_cong_tac_pl04(rows: list[tuple[Any, Any, Any, Any]]) -> list[tuple[str, str, Any, str]]:
+def _tach_ghi_chu(gc: Any) -> tuple[list[datetime], list[str]]:
+    """Tách cột Ghi chú của PL04 thành các ngày và phần chữ còn lại (số biên bản, lưu ý)."""
+    ngay: list[datetime] = []
+    phan: list[str] = []
+    for p in re.split(r"\s+[–-]\s+|[;\n]|,\s*(?=BB\b)", _fmt_val(gc)):
+        for m in _PAT_NGAY.findall(p):
+            try:
+                ngay.append(datetime.strptime(m, "%d/%m/%Y"))
+            except ValueError:   # ngày gõ sai: giữ nguyên chữ để người dùng thấy
+                phan.append(m)
+        if _PAT_NGAY.sub("", p).strip(" ,.:–-()").lower() not in _CHU_NGAY:
+            phan.append(p.strip())
+    return ngay, phan
+
+
+def _gop_ghi_chu(cac_gc: list[Any]) -> str:
+    """Ghi chú của các dòng gộp thành một: 'BB 12, BB 15 – 01/06/2026 - 03/06/2026'."""
+    if len(cac_gc) == 1:
+        return _fmt_val(cac_gc[0]).strip()
+    tach = [_tach_ghi_chu(gc) for gc in cac_gc]
+    phan = list(dict.fromkeys(p for _, ds in tach for p in ds))
+    bien_ban = [p for p in phan if re.match(r"BB\b", p)]
+    ra = ([", ".join(bien_ban)] if bien_ban else []) + [p for p in phan if p not in bien_ban]
+    ngay = sorted({n for ds, _ in tach for n in ds})
+    if ngay:
+        ra.append(" - ".join(dict.fromkeys((ngay[0].strftime("%d/%m/%Y"), ngay[-1].strftime("%d/%m/%Y")))))
+    return " – ".join(ra)
+
+
+def _gop_cong_tac_pl04(rows: list[tuple[Any, Any, Any, Any]], quy_tac: QuyTac) -> list[tuple[str, str, Any, str]]:
     grouped: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
     for nd, hm, kq, gc in rows:
         nd_s = re.sub(r"\s+", " ", str(nd or "")).strip()
-        hm_s = _chuan_hoa_hang_muc(hm)
+        hm_s = _chuan_hoa_hang_muc(hm, quy_tac)
         if not nd_s:
             continue
         key = (nd_s.lower(), hm_s.lower())
-        dates: list[datetime] = []
-        for m in re.findall(r"(\d{2}/\d{2}/\d{4})", str(gc or "")):
-            dates.append(datetime.strptime(m, "%d/%m/%Y"))
         if key not in grouped:
-            grouped[key] = {"nd": nd_s, "hm": hm_s, "kq": kq or "✓", "dates": dates}
+            grouped[key] = {"nd": nd_s, "hm": hm_s, "kq": kq or "✓", "gc": [gc]}
         else:
-            grouped[key]["dates"].extend(dates)
+            grouped[key]["gc"].append(gc)
 
-    out: list[tuple[str, str, Any, str]] = []
-    for item in grouped.values():
-        ds = sorted(set(item["dates"]))
-        if not ds:
-            gc_str = ""
-        elif len(ds) == 1:
-            gc_str = ds[0].strftime("%d/%m/%Y")
-        else:
-            gc_str = f"{ds[0].strftime('%d/%m/%Y')} - {ds[-1].strftime('%d/%m/%Y')}"
-        out.append((item["nd"], item["hm"], item["kq"], gc_str))
-    return out
+    return [(item["nd"], item["hm"], item["kq"], _gop_ghi_chu(item["gc"])) for item in grouped.values()]
 
 
-def _replace_in_paragraph(p: Any, pat: re.Pattern[str], repl: str) -> bool:
+def _replace_in_paragraph(p: Any, pat: re.Pattern[str], thay: str) -> bool:
+    def repl(_: re.Match[str]) -> str:   # hàm chứ không phải chuỗi: chữ thay lấy từ cấu hình có thể chứa dấu \
+        return thay
+
     if not pat.search(p.text):
         return False
     replaced = False
@@ -86,40 +144,33 @@ def _replace_in_paragraph(p: Any, pat: re.Pattern[str], repl: str) -> bool:
     return True
 
 
-def _xu_ly_docx(fp: Path, chi_kiem_tra: bool) -> list[str]:
+def _xu_ly_docx(fp: Path, ra: Path | None, quy_tac: QuyTac) -> list[str]:
+    """Trả về các điểm cần sửa; có `ra` thì ghi bản đã sửa vào đó (trùng fp là sửa tại chỗ)."""
     notes: list[str] = []
     doc = docx.Document(str(fp))
-    changed = False
 
     for tbl in doc.tables[:2]:
         for row in tbl.rows:
             for cell in row.cells:
                 for p in cell.paragraphs:
-                    if _PAT_NCV.search(p.text):
-                        notes.append("Sửa số hiệu /2025/NCV/ -> /2026/SCHGĐ2/")
-                        if not chi_kiem_tra:
-                            _replace_in_paragraph(p, _PAT_NCV, r"\1/2026/SCHGĐ2/IBST/BCT")
-                            changed = True
+                    for tim, thay in quy_tac.thay_so_hieu:
+                        if _replace_in_paragraph(p, re.compile(re.escape(tim)), thay):
+                            notes.append(f"Sửa số hiệu {tim} -> {thay}")
 
     for p in doc.paragraphs:
         if "Đánh giá về khối lượng và tiến độ thực hiện:" in p.text:
-            if _PAT_TONG_CONG.search(p.text):
+            if _replace_in_paragraph(p, _PAT_TONG_CONG, "các công tác nghiệm thu"):
                 notes.append("Mục 3.1a: bỏ 'tổng cộng <N> công tác' -> 'các công tác nghiệm thu'")
-                if not chi_kiem_tra:
-                    _replace_in_paragraph(p, _PAT_TONG_CONG, "các công tác nghiệm thu")
-                    changed = True
-            elif _PAT_TRIEN_KHAI.search(p.text):
+            elif _replace_in_paragraph(p, _PAT_TRIEN_KHAI, "triển khai các công tác nghiệm thu"):
                 notes.append("Mục 3.1a: bỏ 'triển khai <N> công tác' -> 'triển khai các công tác nghiệm thu'")
-                if not chi_kiem_tra:
-                    _replace_in_paragraph(p, _PAT_TRIEN_KHAI, "triển khai các công tác nghiệm thu")
-                    changed = True
 
-    if changed and not chi_kiem_tra:
-        doc.save(str(fp))
+    if notes and ra:
+        doc.save(str(ra))
     return notes
 
 
-def _xu_ly_xlsx(fp: Path, chi_kiem_tra: bool) -> list[str]:
+def _xu_ly_xlsx(fp: Path, ra: Path | None, quy_tac: QuyTac) -> list[str]:
+    """Như _xu_ly_docx, cho phụ lục Excel."""
     notes: list[str] = []
     with zipfile.ZipFile(fp) as z:
         has_rich = any("richData" in n for n in z.namelist())
@@ -144,7 +195,7 @@ def _xu_ly_xlsx(fp: Path, chi_kiem_tra: bool) -> list[str]:
             if nd is None or str(nd).strip() == "":
                 continue
             orig_rows.append((nd, ws4.cell(r, 3).value, ws4.cell(r, 4).value, ws4.cell(r, 5).value))
-        new_rows = _gop_cong_tac_pl04(orig_rows)
+        new_rows = _gop_cong_tac_pl04(orig_rows, quy_tac)
         if len(new_rows) != len(orig_rows):
             pl04_needs_update = True
         else:
@@ -159,17 +210,14 @@ def _xu_ly_xlsx(fp: Path, chi_kiem_tra: bool) -> list[str]:
     if pl04_needs_update:
         notes.append(f"PL04_NTCV: chuẩn hóa & gộp trùng ({len(orig_rows)} -> {len(new_rows)} dòng)")
 
-    if chi_kiem_tra or (not pl05_tuan_cells and not pl04_needs_update):
+    if ra is None or not notes:
         return notes
 
     if has_rich:
-        import win32com.client as win32  # type: ignore
-
-        excel = win32.DispatchEx("Excel.Application")
-        excel.Visible = False
-        excel.DisplayAlerts = False
-        try:
-            wb_com = excel.Workbooks.Open(str(fp))
+        def sua(excel: Any) -> None:
+            excel.DisplayAlerts = False
+            # không mở ReadOnly: bên dưới lưu lại chính file này. COM cần đường dẫn đầy đủ.
+            wb_com = excel.Workbooks.Open(str(ra.resolve()), UpdateLinks=0)
             if pl05_tuan_cells:
                 ws5_c = wb_com.Worksheets("PL05_Hình ảnh")
                 for r, c, txt in pl05_tuan_cells:
@@ -190,8 +238,15 @@ def _xu_ly_xlsx(fp: Path, chi_kiem_tra: bool) -> list[str]:
                     ws4_c.Cells(rr, 5).Value = gc
             wb_com.Save()
             wb_com.Close(False)
-        finally:
-            excel.Quit()
+
+        if ra != fp:
+            shutil.copyfile(fp, ra)
+        try:
+            chay_com("Excel.Application", sua)
+        except Exception:
+            if ra != fp:
+                ra.unlink(missing_ok=True)   # không để lại bản _vN chưa sửa mà trông như đã sửa
+            raise
     else:
         wb = openpyxl.load_workbook(fp)
         if pl05_tuan_cells:
@@ -221,7 +276,7 @@ def _xu_ly_xlsx(fp: Path, chi_kiem_tra: bool) -> list[str]:
                     cell.border = copy(b)
                     cell.fill = copy(fl)
                     cell.alignment = copy(al)
-        wb.save(fp)
+        wb.save(ra)
         wb.close()
     return notes
 
@@ -365,43 +420,17 @@ def _extract_pl05_images(xlsx_path: Path, ws: Any) -> list[tuple[bytes, str, str
                 results.append((z.read(mpath), _mime_for(mpath), cap))
 
         elif "xl/richData/richValueRel.xml" in names:
-            rid_to_media = {}
-            for rel in ET.fromstring(z.read("xl/richData/_rels/richValueRel.xml.rels")):
-                t = rel.attrib["Target"]
-                mpath = t.lstrip("/") if t.startswith("/") else os.path.normpath(os.path.join("xl/richData", t)).replace("\\", "/")
-                rid_to_media[rel.attrib["Id"]] = mpath
-            rel_idx_to_media = [
-                rid_to_media.get(r_el.attrib.get(f"{{{NS_REL}}}id", ""))
-                for r_el in ET.fromstring(z.read("xl/richData/richValueRel.xml"))
-            ]
-            rv_to_media: list[str | None] = []
-            for rv in ET.fromstring(z.read("xl/richData/rdrichvalue.xml")).findall(f"{{{NS_RD}}}rv"):
-                vs = rv.findall(f"{{{NS_RD}}}v")
-                mpath = None
-                if vs and vs[0].text is not None:
-                    idx = int(vs[0].text)
-                    if 0 <= idx < len(rel_idx_to_media):
-                        mpath = rel_idx_to_media[idx]
-                rv_to_media.append(mpath)
-
-            s_xml = ET.fromstring(z.read(sheet_target))
-            vm_cells = []
-            for c_el in s_xml.findall(f".//{{{NS_MAIN}}}c"):
-                vm = c_el.attrib.get("vm")
-                ref = c_el.attrib.get("r", "")
-                if vm and ref:
-                    m = re.match(r"([A-Z]+)(\d+)", ref)
-                    if m:
-                        col_num = openpyxl.utils.column_index_from_string(m.group(1))
-                        vm_idx = int(vm) - 1
-                        if 0 <= vm_idx < len(rv_to_media) and rv_to_media[vm_idx]:
-                            vm_cells.append((int(m.group(2)), col_num, rv_to_media[vm_idx]))
-            vm_cells.sort(key=lambda x: (x[0], x[1]))
-            for row, col, mpath in vm_cells:
-                if mpath and mpath in names:
-                    v = ws.cell(row + 1, col).value
-                    cap = v.strip() if isinstance(v, str) and not v.startswith("#") else ""
-                    results.append((z.read(mpath), _mime_for(mpath), cap))
+            with TepXlsx(xlsx_path) as x:
+                for hang in ws.iter_rows():
+                    for o in hang:
+                        try:
+                            mpath = x.anh_trong_o(ws.title, o.coordinate)
+                        except (IndexError, KeyError, ValueError):   # ô lỗi, không phải ảnh
+                            continue
+                        if mpath and mpath in names:
+                            v = ws.cell(o.row + 1, o.column).value
+                            cap = v.strip() if isinstance(v, str) and not v.startswith("#") else ""
+                            results.append((z.read(mpath), _mime_for(mpath), cap))
     return results
 
 
@@ -497,31 +526,70 @@ def _la_bao_cao_tuan(fp: Path) -> bool:
     return any("báo cáo tuần" in p.lower() for p in fp.parts)
 
 
+def _tach_ban(fp: Path) -> tuple[str, int]:
+    """'x_v3.docx' -> ('x', 3); 'x.docx' -> ('x', 0)."""
+    goc, so = _PAT_BAN.fullmatch(fp.stem).groups()
+    return goc, int(so or 0)
+
+
+def _ban_ke_tiep(fp: Path) -> Path:
+    goc, so = _tach_ban(fp)
+    so = max(so, 1)   # file không hậu tố là bản thứ nhất, bản sửa đầu tiên là _v2
+    while True:
+        so += 1
+        ra = fp.with_name(f"{goc}_v{so}{fp.suffix}")
+        if not ra.exists():
+            return ra
+
+
+def _cac_tep(root: Path) -> list[Path]:
+    """Các file .docx/.xlsx cần xét. Báo cáo có nhiều bản (_v2, _v3…) thì chỉ lấy bản mới nhất, để chạy lại
+    lệnh không sinh thêm bản mới từ bản cũ."""
+    ket_qua = []
+    for dirpath, thu_muc_con, filenames in os.walk(root):
+        thu_muc_con[:] = sorted(d for d in thu_muc_con if d != "sao-luu")
+        moi_nhat: dict[tuple[str, str], Path] = {}
+        for f in sorted(filenames):
+            fp = Path(dirpath) / f
+            if f.startswith("~$") or fp.suffix.lower() not in (".docx", ".xlsx"):
+                continue
+            goc, so = _tach_ban(fp)
+            khoa = (goc.lower(), fp.suffix.lower())
+            if khoa not in moi_nhat or so > _tach_ban(moi_nhat[khoa])[1]:
+                moi_nhat[khoa] = fp
+        ket_qua += moi_nhat.values()
+    return ket_qua
+
+
 def chuan_hoa_thu_muc(
     thu_muc: str | Path,
     chi_kiem_tra: bool = False,
     xuat_html: bool = False,
     gom_tuan: bool = False,
+    ghi_de: bool = False,
 ) -> list[str]:
+    """Chuẩn hóa báo cáo trong thư mục. Mặc định ghi bản mới _vN cạnh file cũ; ghi_de=True thì sửa tại chỗ."""
     root = Path(thu_muc)
     if not root.exists():
         raise FileNotFoundError(f"Không thấy thư mục: {root}")
+    cac_tep = _cac_tep(root)
+    if ghi_de and not chi_kiem_tra and any("01-dau-vao" in fp.resolve().parts for fp in cac_tep):
+        raise ValueError("Không sửa tại chỗ file trong 01-dau-vao (dữ liệu gốc). Bỏ --ghi-de để xuất bản _v2, "
+                         "hoặc chỉ định thư mục 04-bao-cao.")
+    quy_tac: dict[Path | None, QuyTac] = {None: QuyTac()}
     logs: list[str] = []
-    for dirpath, _, filenames in os.walk(root):
-        for f in sorted(filenames):
-            if f.startswith("~$"):
-                continue
-            fp = Path(dirpath) / f
-            rel = fp.relative_to(root)
-            if f.lower().endswith(".docx"):
-                notes = _xu_ly_docx(fp, chi_kiem_tra)
-                if notes:
-                    logs.append(f"[DOCX] {rel}: " + "; ".join(notes))
-            elif f.lower().endswith(".xlsx"):
-                notes = _xu_ly_xlsx(fp, chi_kiem_tra)
-                if notes:
-                    logs.append(f"[XLSX] {rel}: " + "; ".join(notes))
-                if xuat_html and not chi_kiem_tra and (gom_tuan or not _la_bao_cao_tuan(fp)):
-                    hp, cnt = xuat_html_phu_luc(fp)
-                    logs.append(f"[HTML] {hp.relative_to(root)} ({cnt} ảnh)")
+    for fp in cac_tep:
+        ct = _tim_cong_trinh(fp)
+        if ct not in quy_tac:
+            quy_tac[ct] = _doc_quy_tac(ct)
+        ra = None if chi_kiem_tra else fp if ghi_de else _ban_ke_tiep(fp)
+        la_docx = fp.suffix.lower() == ".docx"
+        notes = (_xu_ly_docx if la_docx else _xu_ly_xlsx)(fp, ra, quy_tac[ct])
+        ban_moi = ra if notes and ra else fp
+        if notes:
+            ten_ra = f" -> {ban_moi.name}" if ban_moi != fp else ""
+            logs.append(f"[{'DOCX' if la_docx else 'XLSX'}] {fp.relative_to(root)}{ten_ra}: " + "; ".join(notes))
+        if not la_docx and xuat_html and not chi_kiem_tra and (gom_tuan or not _la_bao_cao_tuan(fp)):
+            hp, cnt = xuat_html_phu_luc(ban_moi)
+            logs.append(f"[HTML] {hp.relative_to(root)} ({cnt} ảnh)")
     return logs

@@ -15,35 +15,13 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from .cau_hinh import dong_tien_do, ngay_bao_cao_dau, tim_mau
+from .cau_hinh import doc_bo_cuc_tuan, dong_tien_do, ngay_bao_cao_dau, tim_mau
 from .xlsx_goc import TepXlsx
 
 CHUA_CO = "[chưa có – cần bổ sung]"
 NHU_MAU = "như mẫu"
 PL01, PL02, PL03, PL04, PL05 = "PL01_Nhân sự", "PL02_KL-TĐ", "PL03_VLĐV-TN", "PL04_NTCV", "PL05_Hình ảnh"
 O_ANH = [("B8", "B9"), ("C8", "C9"), ("B10", "B11"), ("C10", "C11")]
-
-# (khóa, mục trong báo cáo, số thứ tự đoạn trong mẫu, đoạn phải bắt đầu bằng, phần chữ giữ nguyên đến hết)
-TRUONG_WORD = [
-    ("m1", "1. Sự phù hợp về quy mô, công năng", 31, "Quy mô, công năng", ""),
-    ("m2_hh_nhansu", "2.1b HH-01: năng lực chỉ huy trưởng, cán bộ", 38, "Chỉ huy trưởng", ""),
-    ("m2_hh_may", "2.1c HH-01: máy móc, thiết bị", 40, "Máy móc", ""),
-    ("m2_tv_nhansu", "2.2b TV-10: năng lực cán bộ", 46, "Chủ trì thí nghiệm", ""),
-    ("m2_tv_may", "2.2c TV-10: máy móc, thiết bị", 48, "Máy móc", ""),
-    ("m3_hh_tiendo", "3.1a HH-01: đánh giá khối lượng, tiến độ", 52, "Đánh giá về khối lượng", "thực hiện: "),
-    ("m3_hh_cham", "3.1a HH-01: nguyên nhân chậm tiến độ", 53, "Nguyên nhân chậm", "tiến độ: "),
-    ("m3_hh_tochuc", "3.1b HH-01: tổ chức thi công", 55, "Công tác tổ chức", ""),
-    ("m3_hh_antoan", "3.1c HH-01: an toàn, vệ sinh môi trường", 57, "Nhà thầu tuân thủ", ""),
-    ("m3_tv_tiendo", "3.2a TV-10: đánh giá khối lượng, tiến độ", 60, "Đánh giá về khối lượng", "thực hiện: "),
-    ("m3_tv_cham", "3.2a TV-10: nguyên nhân chậm tiến độ", 61, "Nguyên nhân chậm", "tiến độ: "),
-    ("m3_tv_tochuc", "3.2b TV-10: tổ chức thi công", 63, "Phù hợp so với", ""),
-    ("m3_tv_antoan", "3.2c TV-10: an toàn", 65, "Nhà thầu tuân thủ", ""),
-    ("m4", "4. Công tác thí nghiệm, kiểm tra vật liệu", 67, "Nhà thầu thực hiện", ""),
-    ("m5", "5. Công việc được nghiệm thu", 69, "Các công việc", ""),
-    ("m6", "6. Thay đổi thiết kế", 70, "6. Thống kê", "kỳ báo cáo: "),
-    ("m7", "7. Tồn tại, khiếm khuyết, sự cố", 71, "7. Thống kê", "theo quy định: "),
-    ("m8", "8. Đề xuất, kiến nghị với nhà thầu", 74, "Tập trung công tác", ""),
-]
 
 
 # ── Tiện ích ─────────────────────────────────────────────────────────────
@@ -58,13 +36,17 @@ def doc_ngay(chuoi: str) -> date:
 
 
 def _ty_le(v: Any) -> float | None:
-    if v in (None, ""):
+    """Tỷ lệ của ô phần trăm: 0,4 hoặc '40%' là 0.4; 1 là 100%.
+
+    Số trơn lớn hơn 1 (vd 40 hay 1,2) không rõ người nhập muốn nói gì nên báo ValueError, không đoán."""
+    if v is None or (isinstance(v, str) and not v.strip()):
         return None
-    if isinstance(v, str):
-        co_pt = "%" in v
-        so = float(v.replace("%", "").replace(",", ".").strip())
-        return so / 100 if co_pt or so > 1 else so
-    return float(v) / 100 if v > 1 else float(v)
+    if isinstance(v, str) and "%" in v:
+        return float(v.replace("%", "").replace(",", ".").strip()) / 100
+    so = float(v.replace(",", ".").strip() if isinstance(v, str) else v)
+    if so > 1.0001:   # chừa sai số làm tròn khi cộng lũy kế
+        raise ValueError(f"không rõ {v} là bao nhiêu phần trăm")
+    return so
 
 
 def _ngay_tu_so(v: Any) -> Any:
@@ -75,7 +57,12 @@ def so_bao_cao_goi_y(tu: date, ngay_dau: date) -> str:
     """'01.6' = báo cáo tuần thứ 1 của tháng 6, tính từ tuần đầu tiên có báo cáo."""
     thu_hai = date(tu.year, tu.month, 1)
     thu_hai += timedelta(days=(7 - thu_hai.weekday()) % 7)
-    thu_hai = max(thu_hai, ngay_dau - timedelta(days=ngay_dau.weekday()))
+    tuan_dau = ngay_dau - timedelta(days=ngay_dau.weekday())
+    if tu < tuan_dau:
+        raise ValueError(f"Tuần {tu:%d/%m/%Y} trước tuần đầu tiên có báo cáo ({ngay_dau:%d/%m/%Y}) nên không tính được số "
+                         "báo cáo. Xem lại --tu, `ngay_bao_cao_tuan_dau_tien` trong thong_tin_cong_trinh.yaml, "
+                         "hoặc tự ghi số bằng --so.")
+    thu_hai = max(thu_hai, tuan_dau)
     return f"{(tu - thu_hai).days // 7 + 1:02d}.{tu.month}"
 
 
@@ -115,6 +102,7 @@ def tao_phieu(cong_trinh: Path | str, tu_ngay: str, so: str | None = None, ky_tr
     den = tu + timedelta(days=6)
     danh_muc = tim_mau("tien-do", "Danh Mục", ".xlsx", cong_trinh)
     mau_word = tim_mau("bao-cao-dinh-ky", "Báo cáo tuần", ".docx", cong_trinh)
+    bo_cuc = doc_bo_cuc_tuan(mau_word)
     phu_luc = Path(ky_truoc) if ky_truoc else tim_mau("bao-cao-dinh-ky", "Phụ lục", ".xlsx", cong_trinh)
     ra = cong_trinh / "01-dau-vao" / f"phieu-tuan_{tu:%Y-%m-%d}.xlsx"
     if ra.exists():
@@ -161,7 +149,7 @@ def tao_phieu(cong_trinh: Path | str, tu_ngay: str, so: str | None = None, ky_tr
     cau_mau = _doan_mau(mau.element.body)
     ws = wb.create_sheet("Danh_gia")
     bang(ws, ["Khóa", "Mục trong báo cáo", f"NHẬP KỲ NÀY (gõ '{NHU_MAU}' để dùng câu bên phải)", "Câu của báo cáo mẫu"],
-         [[khoa, muc, "", _phan_sua(cau_mau[i], giu)] for khoa, muc, i, _, giu in TRUONG_WORD],
+         [[d["khoa"], d["muc"], "", _phan_sua(cau_mau[d["doan"]], d["giu"])] for d in bo_cuc["doan_word"]],
          [16, 45, 60, 60], {3})
 
     cv = cong_viec_nghiem_thu(danh_muc, tu, den)
@@ -169,17 +157,17 @@ def tao_phieu(cong_trinh: Path | str, tu_ngay: str, so: str | None = None, ky_tr
     bang(ws, ["Số BB", "Nội dung công việc", "Hạng mục/Giai đoạn", "Ngày NT", "Kết quả (Đạt/Không đạt)", "Ghi chú"],
          [[c["so"], c["ten"], c["hang_muc"], c["ngay"], "", ""] for c in cv], [12, 70, 38, 13, 22, 25], {5, 6})
 
-    x = TepXlsx(phu_luc)
     hang = []
-    for r in dong_tien_do(cong_trinh):
-        ten = x.doc(PL02, f"B{r}")
-        if not ten:
-            continue
-        truoc = (_so(x.doc(PL02, f"E{r}")) or 0) + (_so(x.doc(PL02, f"F{r}")) or 0)
-        bd, kt = _ngay_tu_so(x.doc(PL02, f"H{r}")), _ngay_tu_so(x.doc(PL02, f"I{r}"))
-        trong_ky = isinstance(bd, date) and isinstance(kt, date) and bd <= den and kt >= tu
-        hang.append([r, x.doc(PL02, f"A{r}"), ten, "x" if trong_ky else "", bd, kt, truoc or None,
-                     "", _ngay_tu_so(x.doc(PL02, f"J{r}")), _ngay_tu_so(x.doc(PL02, f"K{r}")), "", ""])
+    with TepXlsx(phu_luc) as x:
+        for r in dong_tien_do(cong_trinh):
+            ten = x.doc(PL02, f"B{r}")
+            if not ten:
+                continue
+            truoc = (_so(x.doc(PL02, f"E{r}")) or 0) + (_so(x.doc(PL02, f"F{r}")) or 0)
+            bd, kt = _ngay_tu_so(x.doc(PL02, f"H{r}")), _ngay_tu_so(x.doc(PL02, f"I{r}"))
+            trong_ky = isinstance(bd, date) and isinstance(kt, date) and bd <= den and kt >= tu
+            hang.append([r, x.doc(PL02, f"A{r}"), ten, "x" if trong_ky else "", bd, kt, truoc or None,
+                         "", _ngay_tu_so(x.doc(PL02, f"J{r}")), _ngay_tu_so(x.doc(PL02, f"K{r}")), "", ""])
     ws = wb.create_sheet("Tien_do")
     bang(ws, ["Dòng PL02", "STT", "Nội dung công việc", "Có trong kế hoạch tuần", "KH bắt đầu", "KH kết thúc",
               "Lũy kế kỳ trước", "% thực hiện KỲ NÀY", "TT bắt đầu", "TT kết thúc", "Đạt/Không đạt", "Ghi chú"],
@@ -190,9 +178,10 @@ def tao_phieu(cong_trinh: Path | str, tu_ngay: str, so: str | None = None, ky_tr
     ws.auto_filter.ref = ws.dimensions
 
     ws = wb.create_sheet("Vat_lieu_TN")
-    bang(ws, ["Loại (vật liệu / thí nghiệm / TV-10)", "Nội dung", "Đơn vị", "Khối lượng", "Ngày NT", "Đánh giá"],
-         [["vật liệu", "", "", "", "", ""] for _ in range(6)] + [["thí nghiệm", "", "", "", "", ""] for _ in range(4)]
-         + [["TV-10", "", "", "", "", ""]], [32, 55, 10, 14, 13, 18], {2, 3, 4, 5, 6})
+    pl03 = bo_cuc["phu_luc_03"]
+    bang(ws, [f"Loại ({' / '.join(n['loai'] for n in pl03)})", "Nội dung", "Đơn vị", "Khối lượng", "Ngày NT", "Đánh giá"],
+         [[n["loai"], "", "", "", "", ""] for n in pl03 for _ in range(n["dong_phieu"])],
+         [32, 55, 10, 14, 13, 18], {2, 3, 4, 5, 6})
 
     ws = wb.create_sheet("Hinh_anh")
     bang(ws, ["Ô ảnh", "Đường dẫn file ảnh", "Chú thích"], [[i, "", ""] for i in range(1, 5)], [8, 90, 60], {2, 3})
@@ -208,7 +197,7 @@ def _so(v: Any) -> float | None:
 
 
 def _doan_mau(than: Any) -> list[str]:
-    """Chữ của từng phần tử trong thân văn bản (đúng thứ tự dùng trong TRUONG_WORD)."""
+    """Chữ của từng phần tử trong thân văn bản (đúng thứ tự `doan` trong bố cục mẫu)."""
     from docx.oxml.ns import qn
 
     return ["".join(t.text or "" for t in p.iter(qn("w:t"))) for p in than.iterchildren()]
@@ -219,6 +208,12 @@ def _phan_sua(cau: str, giu: str) -> str:
 
 
 # ── Bước 2: lập báo cáo ──────────────────────────────────────────────────
+
+def _cac_loai(tieu_de: Any) -> list[str]:
+    """Các loại ghi ở tiêu đề cột 'Loại (vật liệu / thí nghiệm / ...)' của phiếu, đúng thứ tự bảng trong PL03."""
+    m = re.search(r"\((.+)\)", str(tieu_de or ""))
+    return [t.strip().lower() for t in m.group(1).split(" / ")] if m else []
+
 
 def _doc_phieu(tep: Path) -> dict[str, Any]:
     from openpyxl import load_workbook
@@ -233,18 +228,22 @@ def _doc_phieu(tep: Path) -> dict[str, Any]:
             return v.date()
         return doc_ngay(v) if isinstance(v, str) and v.strip() else None
 
-    tt = {h[0]: h[2] for h in hang("Thong_tin")}
-    for k in ("tu_ngay", "den_ngay", "ngay_ky"):
-        tt[k] = ngay(tt[k])
-    return {
-        "tt": tt,
-        "danh_gia": {h[0]: str(h[2] or "").strip() for h in hang("Danh_gia")},
-        "nghiem_thu": [h for h in hang("Nghiem_thu") if h[1]],
-        "tien_do": hang("Tien_do"),
-        "vat_lieu": [h for h in hang("Vat_lieu_TN") if h[1]],
-        "anh": [h for h in hang("Hinh_anh")],
-        "ngay": ngay,
-    }
+    try:
+        tt = {h[0]: h[2] for h in hang("Thong_tin")}
+        for k in ("tu_ngay", "den_ngay", "ngay_ky"):
+            tt[k] = ngay(tt[k])
+        return {
+            "tt": tt,
+            "danh_gia": {h[0]: str(h[2] or "").strip() for h in hang("Danh_gia")},
+            "nghiem_thu": [h for h in hang("Nghiem_thu") if h[1]],
+            "tien_do": hang("Tien_do"),
+            "vat_lieu": [h for h in hang("Vat_lieu_TN") if h[1]],
+            "loai_vat_lieu": _cac_loai(wb["Vat_lieu_TN"]["A1"].value),
+            "anh": [h for h in hang("Hinh_anh")],
+            "ngay": ngay,
+        }
+    finally:
+        wb.close()
 
 
 def _dat_chu(doan: Any, chu: str, to_vang: bool = False) -> None:
@@ -261,7 +260,7 @@ def _dat_chu(doan: Any, chu: str, to_vang: bool = False) -> None:
         runs[0].font.highlight_color = WD_COLOR_INDEX.YELLOW
 
 
-def _lap_word(mau: Path, p: dict[str, Any], ra: Path, thieu: list[str]) -> None:
+def _lap_word(mau: Path, p: dict[str, Any], ra: Path, thieu: list[str], doan_word: list[dict[str, Any]]) -> None:
     from docx import Document
     from docx.text.paragraph import Paragraph
 
@@ -277,18 +276,18 @@ def _lap_word(mau: Path, p: dict[str, Any], ra: Path, thieu: list[str]) -> None:
     _dat_chu(o_dau[-1].paragraphs[0], f"{dia_danh}, ngày {k.day:02d} tháng {k.month:02d} năm {k.year}")
 
     def lay(i: int, bat_dau: str) -> Paragraph:
-        if not chu_goc[i].strip().lstrip("- ").startswith(bat_dau):
+        if i >= len(chu_goc) or not chu_goc[i].strip().lstrip("- ").startswith(bat_dau):
             raise ValueError(f"Mẫu Word đã đổi bố cục: đoạn {i} không bắt đầu bằng '{bat_dau}'.")
         return Paragraph(than[i], doc._body)
 
     _dat_chu(lay(5, "Từ ngày"), f"Từ ngày {tt['tu_ngay']:%d/%m/%Y} đến ngày {tt['den_ngay']:%d/%m/%Y}")
-    for khoa, muc, i, bat_dau, giu in TRUONG_WORD:
-        doan = lay(i, bat_dau)
-        nhap = p["danh_gia"].get(khoa, "")
+    for d in doan_word:
+        doan, giu = lay(d["doan"], d["bat_dau"]), d["giu"]
+        nhap = p["danh_gia"].get(d["khoa"], "")
         if nhap.lower() == NHU_MAU:
             continue
         if not nhap:
-            thieu.append(f"Word – mục {muc}")
+            thieu.append(f"Word – mục {d['muc']}")
         dau = doan.text.split(giu, 1)[0] + giu if giu else ""
         _dat_chu(doan, dau + (nhap or CHUA_CO), to_vang=not nhap)
     ra.parent.mkdir(parents=True, exist_ok=True)
@@ -311,8 +310,14 @@ def _anh_png(tep: Path | None) -> bytes:
     return bo_dem.getvalue()
 
 
-def _lap_phu_luc(mau: Path, p: dict[str, Any], ra: Path, thieu: list[str], goc_anh: Path) -> None:
-    x = TepXlsx(mau)
+def _lap_phu_luc(mau: Path, p: dict[str, Any], ra: Path, thieu: list[str], goc_anh: Path,
+                 pl03: list[dict[str, Any]]) -> None:
+    with TepXlsx(mau) as x:
+        _dien_phu_luc(x, p, thieu, goc_anh, pl03)
+        x.luu(ra)
+
+
+def _dien_phu_luc(x: TepXlsx, p: dict[str, Any], thieu: list[str], goc_anh: Path, pl03: list[dict[str, Any]]) -> None:
     tt = p["tt"]
 
     # Số báo cáo ở đầu các phụ lục
@@ -323,14 +328,27 @@ def _lap_phu_luc(mau: Path, p: dict[str, Any], ra: Path, thieu: list[str], goc_a
 
     # PL02: lũy kế kỳ trước + kỳ này
     so_co_nhap = 0
+
+    def ty_le(v: Any, r: int, cot: str) -> tuple[float | None, bool]:
+        """(tỷ lệ, đọc được hay không). Không đọc được thì để trống và đưa vào danh sách cần kiểm tra."""
+        try:
+            return _ty_le(v), True
+        except (TypeError, ValueError):
+            thieu.append(f"PL02 dòng {r}: cột '{cot}' của phiếu đang là '{v}', không rõ bao nhiêu phần trăm – "
+                         "đã để trống trong phụ lục; nhập lại dạng 40% (hoặc 0,4) rồi lập lại")
+            return None, False
+
     for h in p["tien_do"]:
         r, _, _, trong_ky, _, _, truoc, ky_nay, bd, kt, danh_gia, ghi_chu = h
         r = int(r)
-        truoc, ky_nay = _ty_le(truoc) or 0, _ty_le(ky_nay)
+        truoc, ro_truoc = ty_le(truoc, r, "Lũy kế kỳ trước")
+        ky_nay, ro_ky_nay = ty_le(ky_nay, r, "% thực hiện KỲ NÀY")
+        truoc = truoc or 0
         x.ghi(PL02, f"E{r}", truoc or None)
         x.ghi(PL02, f"F{r}", ky_nay)
-        tong = truoc + (ky_nay or 0)
-        if tong > 1.0001:
+        # thiếu một trong hai số thì không ghi lũy kế: con số cộng ra sẽ sai
+        tong = truoc + (ky_nay or 0) if ro_truoc and ro_ky_nay else None
+        if tong and tong > 1.0001:
             thieu.append(f"PL02 dòng {r}: lũy kế {tong:.0%} vượt 100% – kiểm tra lại")
         if x.co_cong_thuc(PL02, f"G{r}"):
             x.ghi(PL02, f"G{r}", tong, giu_cong_thuc=True)
@@ -349,15 +367,23 @@ def _lap_phu_luc(mau: Path, p: dict[str, Any], ra: Path, thieu: list[str], goc_a
             x.ghi(PL02, f"{'L' if khong else 'M'}{r}", None)
         if ghi_chu:
             x.ghi(PL02, f"N{r}", ghi_chu)
-        so_co_nhap += ky_nay is not None
-        if trong_ky == "x" and ky_nay is None and truoc < 1:
+        so_co_nhap += ky_nay is not None or not ro_ky_nay
+        if trong_ky == "x" and ky_nay is None and ro_ky_nay and truoc < 1:
             thieu.append(f"PL02 dòng {r}: có trong kế hoạch tuần nhưng chưa nhập % thực hiện")
     if not so_co_nhap:
         thieu.append("PL02: chưa nhập % thực hiện cho công việc nào")
 
     # PL03: làm từ dưới lên để số hàng phía trên không bị xê dịch
+    cac_loai = [n["loai"].strip().lower() for n in pl03]
+    # phiếu lập trước khi bố cục đổi tên loại: hiểu tên cũ theo thứ tự ở tiêu đề cột
+    ten_cu = dict(zip(p["loai_vat_lieu"], cac_loai)) if len(p["loai_vat_lieu"]) == len(cac_loai) else {}
+
+    def loai(h: list[Any]) -> str:
+        ten = str(h[0]).strip().lower()
+        return ten if ten in cac_loai else ten_cu.get(ten, ten)
+
     def nhom(ten: str) -> list[list[Any]]:
-        return [h for h in p["vat_lieu"] if str(h[0]).strip().lower() == ten.lower()]
+        return [h for h in p["vat_lieu"] if loai(h) == ten.strip().lower()]
 
     def dien_nhom(dau: int, cho_san: int, ds: list[list[Any]], ten: str) -> None:
         x.chen_hang(PL03, dau + cho_san - 1, len(ds) - cho_san)
@@ -373,9 +399,12 @@ def _lap_phu_luc(mau: Path, p: dict[str, Any], ra: Path, thieu: list[str], goc_a
             for cot, v in zip("ABCDEF", gia_tri):
                 x.ghi(PL03, f"{cot}{r}", v)
 
-    dien_nhom(21, 1, nhom("TV-10"), "cọc thí nghiệm TV-10")
-    dien_nhom(14, 1, nhom("thí nghiệm"), "thí nghiệm hiện trường")
-    dien_nhom(11, 2, nhom("vật liệu"), "vật liệu nhập về")
+    for n in sorted(pl03, key=lambda n: -n["hang_dau"]):
+        dien_nhom(n["hang_dau"], n["so_hang"], nhom(n["loai"]), n["ten"])
+    for h in p["vat_lieu"]:
+        if loai(h) not in cac_loai:
+            thieu.append(f"PL03: chưa đưa vào phụ lục dòng '{h[1]}' vì loại '{h[0]}' không có trong bố cục mẫu "
+                         f"(đang có: {', '.join(n['loai'] for n in pl03)})")
 
     # PL04: công việc nghiệm thu
     ds = p["nghiem_thu"]
@@ -410,13 +439,13 @@ def _lap_phu_luc(mau: Path, p: dict[str, Any], ra: Path, thieu: list[str], goc_a
         x.ghi(PL05, o_chu, (h[2] or CHUA_CO) if tep else CHUA_CO)
 
     thieu.append("PL01 (nhân sự, máy móc) giữ nguyên từ kỳ trước – kiểm tra có thay đổi không")
-    x.luu(ra)
 
 
 def lap_bao_cao(phieu: Path | str) -> list[Path]:
     phieu = Path(phieu).resolve()
     p = _doc_phieu(phieu)
     mau_word = tim_mau("bao-cao-dinh-ky", "Báo cáo tuần", ".docx", phieu.parent.parent)
+    bo_cuc = doc_bo_cuc_tuan(mau_word)
     ky_truoc = Path(str(p["tt"]["phu_luc_ky_truoc"]))
     if not ky_truoc.exists():
         raise FileNotFoundError(f"Không thấy phụ lục kỳ trước: {ky_truoc}")
@@ -434,8 +463,8 @@ def lap_bao_cao(phieu: Path | str) -> list[Path]:
         else:
             ra_pl = t
     thieu: list[str] = []
-    _lap_word(mau_word, p, ra_word, thieu)
-    _lap_phu_luc(ky_truoc, p, ra_pl, thieu, phieu.parent)
+    _lap_word(mau_word, p, ra_word, thieu, bo_cuc["doan_word"])
+    _lap_phu_luc(ky_truoc, p, ra_pl, thieu, phieu.parent, bo_cuc["phu_luc_03"])
     ket_qua = [ra_word, ra_pl]
     from .nhat_ky import _ten_moi, tim_file_nhat_ky, xuat_nhat_ky
     try:
@@ -446,7 +475,8 @@ def lap_bao_cao(phieu: Path | str) -> list[Path]:
         ra_nk = _ten_moi(thu_muc / f"{ten}_nhat-ky-tvgs.docx")
         ket_qua.append(xuat_nhat_ky(tep_nk, p["tt"]["tu_ngay"], p["tt"]["den_ngay"], ra_nk, thieu,
                                     tim_mau("tien-do", "Danh Mục", ".xlsx", phieu.parent.parent)))
-    ghi_chu = thu_muc / f"{ten}_can-bo-sung.md"
+    # cùng số bản với báo cáo: ..._bao-cao-tuan_v2.docx đi với ..._can-bo-sung_v2.md
+    ghi_chu = _ten_moi(thu_muc / f"{ra_word.stem.replace('_bao-cao-tuan', '_can-bo-sung')}.md")
     ghi_chu.write_text("# Cần bổ sung, kiểm tra trước khi ký\n\n" + "\n".join(f"- {t}" for t in thieu) + "\n",
                        encoding="utf-8")
     print(f"Còn {len(thieu)} điểm cần bổ sung/kiểm tra – xem {ghi_chu.name}")

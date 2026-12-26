@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  kiem-tra:
+    name: ${{ matrix.os }}, Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python: ["3.10", "3.12"]
+    steps:
+      # Action ghim theo commit; đổi phiên bản thì đổi cả ghi chú bên cạnh.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Cài đặt
+        run: python -m pip install -e ".[windows,charts,dev]" -c requirements.txt
+      - name: Lệnh core_engines chạy được sau khi cài
+        run: python -m core_engines --help
+      - name: ruff
+        run: python -m ruff check
+      - name: Đồng bộ skills, AGENTS.md và lệnh CLI
+        run: python -m pytest -q tests/test_dong_bo.py
+      - name: pytest
+        run: python -m pytest -q --ignore=tests/test_dong_bo.py

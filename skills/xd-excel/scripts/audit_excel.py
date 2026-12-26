@@ -12,6 +12,7 @@ import datetime as dt
 import re
 import sys
 from collections import Counter
+from contextlib import closing
 from pathlib import Path
 
 import openpyxl
@@ -33,9 +34,12 @@ def is_formula(val: object) -> bool:
 
 
 def audit_workbook(xlsx_path: Path) -> tuple[list[dict[str, str]], dict[str, int]]:
-    wb_f = openpyxl.load_workbook(xlsx_path, data_only=False)
-    wb_v = openpyxl.load_workbook(xlsx_path, data_only=True)
+    with closing(openpyxl.load_workbook(xlsx_path, data_only=False)) as wb_f, \
+            closing(openpyxl.load_workbook(xlsx_path, data_only=True)) as wb_v:
+        return _audit(wb_f, wb_v)
 
+
+def _audit(wb_f: openpyxl.Workbook, wb_v: openpyxl.Workbook) -> tuple[list[dict[str, str]], dict[str, int]]:
     findings: list[dict[str, str]] = []
     stats = Counter()
 
@@ -81,10 +85,10 @@ def audit_workbook(xlsx_path: Path) -> tuple[list[dict[str, str]], dict[str, int
                     col_formula_rows.setdefault(cell.column, []).append(cell.row)
                     # 3. Kiểm tra vùng SUM/SUBTOTAL khả nghi thiếu dòng ngay trước ô SUM
                     for match in SUM_RANGE_RE.finditer(val_f):
-                        func, c1, r1_s, c2, r2_s = match.groups()
+                        func, c1, _, c2, r2_s = match.groups()
                         c1_idx = column_index_from_string(c1)
                         c2_idx = column_index_from_string(c2)
-                        r1, r2 = int(r1_s), int(r2_s)
+                        r2 = int(r2_s)
                         if c1_idx == c2_idx == cell.column and r2 < cell.row - 1:
                             # Có dữ liệu số nằm giữa r2+1 và cell.row-1
                             missed = []
@@ -174,8 +178,9 @@ def render_markdown(xlsx_path: Path, findings: list[dict[str, str]], stats: dict
 
 
 def main() -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
+    for luong in (sys.stdout, sys.stderr):
+        if hasattr(luong, "reconfigure"):
+            luong.reconfigure(encoding="utf-8", errors="replace")
 
     parser = argparse.ArgumentParser(description="Audit lỗi công thức Excel (chỉ đọc file gốc).")
     parser.add_argument("input_file", help="Đường dẫn file .xlsx cần kiểm tra")

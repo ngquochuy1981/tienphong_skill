@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 """
 compare_excel.py - Đối chiếu 2 file Excel và tô màu cảnh báo dòng lỗi lệch.
+Phần so sánh nằm ở core_engines/so_sanh_excel.py.
 """
 
 import argparse
 import os
 import sys
+from pathlib import Path
+
+for _luong in (sys.stdout, sys.stderr):   # console Windows không in được hết tiếng Việt, emoji
+    if hasattr(_luong, "reconfigure"):
+        _luong.reconfigure(encoding="utf-8", errors="replace")
 
 try:
     import pandas as pd
@@ -15,10 +21,23 @@ except ImportError:
     print("❌ Cần cài đặt pandas và openpyxl: pip install pandas openpyxl")
     sys.exit(1)
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))   # lib/ của plugin
+from core_engines.so_sanh_excel import so_sanh_theo_khoa  # noqa: E402
+
+
+def tim_sai_lech(df1, df2, key_col) -> list:
+    """Các dòng lệch giữa hai bảng theo cột khóa, so trên các cột chung."""
+    cot = [c for c in df1.columns if c in df2.columns]
+    return so_sanh_theo_khoa(df1.to_dict("records"), df2.to_dict("records"), cot, key_col)
+
 
 def compare_files(file1, file2, key_col, output_path):
+    if os.path.abspath(output_path) in (os.path.abspath(file1), os.path.abspath(file2)):
+        print("❌ --output trùng với một trong hai file cần đối chiếu. Chọn tên khác để không ghi đè file gốc.")
+        sys.exit(1)
+
     print(f"🔍 Đang đọc dữ liệu đối chiếu:\n - {file1}\n - {file2}")
-    
+
     try:
         df1 = pd.read_excel(file1)
         df2 = pd.read_excel(file2)
@@ -32,55 +51,39 @@ def compare_files(file1, file2, key_col, output_path):
         print(f" Cột file 2: {list(df2.columns)}")
         sys.exit(1)
 
-    # Đánh dấu nguồn gốc
-    df1['_source'] = 'File_A'
-    df2['_source'] = 'File_B'
+    for ten, df, kia in (("File_A", df1, df2), ("File_B", df2, df1)):
+        rieng = [str(c) for c in df.columns if c not in kia.columns]
+        if rieng:
+            print(f"⚠️ Cột chỉ có ở {ten}, không đối chiếu được: {', '.join(rieng)}")
 
-    # Ghép 2 bảng lại
-    df_all = pd.concat([df1, df2])
-    
-    # Tìm các bản ghi trùng lặp và giữ lại tất cả (để xem khác biệt)
-    # Loại bỏ cột _source khi drop duplicates để biết đúng dữ liệu lệch
-    cols_to_check = [c for c in df_all.columns if c != '_source']
-    
-    # Lấy ra các dòng chỉ có ở File_A hoặc File_B (tức là có sai lệch)
-    df_diff = df_all.drop_duplicates(subset=cols_to_check, keep=False)
-
-    if df_diff.empty:
-        print("🎉 Tuyệt vời! Hai file hoàn toàn khớp nhau (dựa trên các cột dữ liệu).")
+    lech = tim_sai_lech(df1, df2, key_col)
+    if not lech:
+        print("🎉 Hai file khớp nhau trên mọi cột chung.")
         # Vẫn copy file 1 sang output
-        df1.drop(columns=['_source']).to_excel(output_path, index=False)
+        df1.to_excel(output_path, index=False)
         return
 
-    print(f"⚠️ Phát hiện {len(df_diff)} dòng sai lệch. Đang tạo file báo cáo...")
-    
+    print(f"⚠️ Phát hiện {len(lech)} dòng sai lệch. Đang tạo file báo cáo...")
+
     # Lưu tạm ra Excel để dùng openpyxl tô màu
-    df_diff.to_excel(output_path, index=False)
-    
-    # Dùng openpyxl để mở file vừa lưu và tô màu đỏ/vàng
+    cot = [*df1.columns, *(c for c in df2.columns if c not in df1.columns), "_source", "_ly_do"]
+    pd.DataFrame(lech, columns=cot).to_excel(output_path, index=False)
+
     wb = load_workbook(output_path)
     ws = wb.active
-    
+
     red_fill = PatternFill(start_color="FFCCCC", end_color="FFCCCC", fill_type="solid")
     yellow_fill = PatternFill(start_color="FFF2CC", end_color="FFF2CC", fill_type="solid")
-    
+
     # Tô màu: Dòng của File A màu Đỏ nhạt, Dòng của File B màu Vàng nhạt
-    header = [cell.value for cell in ws[1]]
-    try:
-        source_idx = header.index('_source') + 1
-    except ValueError:
-        source_idx = -1
-        
-    for row in range(2, ws.max_row + 1):
-        if source_idx != -1:
-            val = ws.cell(row=row, column=source_idx).value
-            fill_color = red_fill if val == 'File_A' else yellow_fill
-            for col in range(1, ws.max_column + 1):
-                ws.cell(row=row, column=col).fill = fill_color
+    for dong, d in zip(ws.iter_rows(min_row=2), lech):
+        for cell in dong:
+            cell.fill = red_fill if d["_source"] == "File_A" else yellow_fill
 
     wb.save(output_path)
+    wb.close()
     print(f"✅ Đã xuất báo cáo đối chiếu tô màu tại: {output_path}")
-    print(" (Màu đỏ = dữ liệu ở File A, Màu vàng = dữ liệu ở File B)")
+    print(" (Màu đỏ = dữ liệu ở File A, Màu vàng = dữ liệu ở File B; cột _ly_do ghi khác ở đâu)")
 
 
 def main():

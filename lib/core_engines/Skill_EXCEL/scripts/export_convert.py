@@ -25,12 +25,15 @@ import argparse
 import os
 import subprocess
 import sys
-import tempfile
 import shutil
+
+for _luong in (sys.stdout, sys.stderr):   # console Windows không in được hết tiếng Việt, emoji
+    if hasattr(_luong, "reconfigure"):
+        _luong.reconfigure(encoding="utf-8", errors="replace")
 
 try:
     from openpyxl import load_workbook
-    from openpyxl.styles import Font, Alignment
+    from openpyxl.worksheet.properties import PageSetupProperties
 except ImportError:
     print("❌ Chưa cài openpyxl. Chạy: pip install openpyxl")
     sys.exit(1)
@@ -66,7 +69,8 @@ def setup_page(excel_path: str, orientation: str, fit_to_page: bool,
         if fit_to_page:
             ws.page_setup.fitToWidth  = 1
             ws.page_setup.fitToHeight = 0
-            ws.page_setup.fitToPage   = True
+            # không dùng ws.page_setup.fitToPage: lỗi AttributeError với file đã có sẵn thiết lập in
+            ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
         ws.page_margins.left   = 0.5
         ws.page_margins.right  = 0.5
         ws.page_margins.top    = 0.75
@@ -75,9 +79,11 @@ def setup_page(excel_path: str, orientation: str, fit_to_page: bool,
 
         if header_text:
             ws.oddHeader.center.text = header_text
-            ws.oddHeader.center.font = Font(name="Arial", size=10, bold=True)
+            ws.oddHeader.center.font = "Arial,Bold"
+            ws.oddHeader.center.size = 10
             ws.oddFooter.right.text  = "Trang &P / &N"
-            ws.oddFooter.right.font  = Font(name="Arial", size=9)
+            ws.oddFooter.right.font  = "Arial"
+            ws.oddFooter.right.size  = 9
 
     # Lưu ra file tạm cùng thư mục để LibreOffice có thể đọc
     base, ext  = os.path.splitext(excel_path)

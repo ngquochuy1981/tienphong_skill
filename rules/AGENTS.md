@@ -21,6 +21,12 @@ Trên Windows gọi `python -m core_engines …` (nếu báo không có `python`
 | Tạo thư mục công trình | `python -m core_engines congtrinh tao "<tên công trình>"` |
 | Báo cáo tuần (phiếu nhập → .docx + phụ lục .xlsx) | `python -m core_engines tuan phieu "<thư mục công trình>" --tu dd/mm/yyyy` rồi `tuan lap "<phiếu.xlsx>"` |
 | Nhật ký TVGS (Excel nhật ký → Word theo mẫu) | `python -m core_engines nhatky "<thư mục công trình>" --tu dd/mm/yyyy --den dd/mm/yyyy` |
+| OCR toàn bộ một file ảnh hoặc PDF scan | `python -m core_engines ocr "<ảnh hoặc pdf>" -o "<file.md>"` |
+| Thời tiết 3 buổi theo địa chỉ công trình | `python -m core_engines thoitiet "<thư mục công trình>" --tu dd/mm/yyyy --den dd/mm/yyyy` – thêm `--dien-excel` để điền ô trống trong Excel nhật ký (tự sao lưu vào `sao-luu\` trước) |
+| Duyệt, gắn nhãn ảnh hiện trường | `python -m core_engines duyet-anh "<thư mục ảnh>" "<phụ lục.xlsx>"` |
+| Dán ảnh đã duyệt vào PL05 | `python -m core_engines anh-bao-cao "<thư mục ảnh>" "<phụ lục.xlsx>" --nhan "<nhãn.json>"` |
+| Kho chú thích ảnh dùng chung | `python -m core_engines kho-chu-thich` |
+| Chuẩn hóa báo cáo .docx, phụ lục .xlsx | `python -m core_engines chuan-hoa-bao-cao "<thư mục>" --chi-kiem-tra` – bỏ cờ này thì lệnh ghi bản đã sửa thành `_v2`; `--ghi-de` mới sửa thẳng vào file, không dùng cho báo cáo đã phát hành |
 | Hôm nay cần làm gì, còn thiếu gì | `python -m core_engines homnay` |
 | Xem mẫu báo cáo đang có | `python -m core_engines mau` |
 | Kiểm tra cài đặt | `python -m core_engines kiem-tra` |
@@ -36,7 +42,10 @@ TVGS-XayDung\cong-trinh\<ten-cong-trinh>\
   02-md\           bản Markdown của đầu vào (lệnh convert), có _MUC_LUC.md
   03-ket-qua-md\   bản thảo báo cáo dạng Markdown do AI viết
   04-bao-cao\      file Word / PDF / Excel hoàn chỉnh
+  sao-luu\         bản sao Excel nhật ký trước mỗi lần điền thời tiết (lệnh tự tạo)
 ```
+
+Ngoại lệ duy nhất của `01-dau-vao\`: lệnh `thoitiet --dien-excel` được điền thời tiết vào file Excel nhật ký, sau khi đã chép bản cũ sang `sao-luu\`.
 
 Đặt tên file kết quả theo dạng `YYYY-MM-DD_<loại>_<nội dung>`, ví dụ `2026-12-05_bao-cao-thang-11.docx`. Không ghi đè báo cáo đã phát hành; bản sửa thêm hậu tố `_v2`.
 

@@ -10,7 +10,10 @@ from __future__ import annotations
 
 import html
 import json
+import os
 import re
+import shutil
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -19,9 +22,12 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from openpyxl.utils import get_column_letter
+
 from .bao_cao_tuan import doc_ngay
 from .cau_hinh import doc_cau_hinh
-from .nhat_ky import tim_file_nhat_ky
+from .nhat_ky import _ten_moi, doc_bang_nhat_ky, doc_ngay_o, tim_file_nhat_ky
+from .xlsx_goc import TepXlsx
 
 BUOI_GIO = {
     "sang": range(6, 12),
@@ -63,7 +69,7 @@ def _tach_dia_chi(dia_chi: str) -> list[str]:
 
 
 def _dms_sang_thap_phan(text: str) -> tuple[float, float] | None:
-    """Chuyển tọa độ dạng DMS (vd: 16°04'35.8\"N 108°09'30.9\"E) sang (lat, lon)."""
+    """Chuyển tọa độ dạng DMS (vd: 21°01'42.0\"N 105°51'15.0\"E) sang (lat, lon)."""
     mau = re.compile(
         r"(\d+(?:\.\d+)?)\s*[°]\s*(\d+(?:\.\d+)?)\s*['′’]\s*(\d+(?:\.\d+)?)\s*[\"″”]?\s*([NSEW])",
         re.IGNORECASE,
@@ -220,7 +226,6 @@ def _mo_ta_buoi(gio_map: dict[int, tuple[float | None, int | None, float | None]
     co_dong = False
     co_mua_to = False
     co_mua_vua = False
-    co_mua_nho = False
 
     for g in khung:
         if g not in gio_map:
@@ -241,8 +246,6 @@ def _mo_ta_buoi(gio_map: dict[int, tuple[float | None, int | None, float | None]
                 co_mua_to = True
             elif c in MA_MUA_VUA or prec >= 2.5:
                 co_mua_vua = True
-            else:
-                co_mua_nho = True
 
     nd = _dinh_dang_nhiet_do(temps)
     if gio_mua:
@@ -301,7 +304,7 @@ def lay_thoi_tiet(
 
     toa_do_chon: tuple[float, float] | None = _doc_toa_do_yaml(toa_do) if toa_do is not None else None
     if toa_do is not None and toa_do_chon is None:
-        raise ValueError(f"Không đọc được tọa độ '{toa_do}'. Dùng dạng 'lat, lon' hoặc DMS (vd: 16°04'35.8\"N 108°09'30.9\"E).")
+        raise ValueError(f"Không đọc được tọa độ '{toa_do}'. Dùng dạng 'lat, lon' hoặc DMS (vd: 21°01'42.0\"N 105°51'15.0\"E).")
 
     ten_khop = ""
     dia_chi_dung = (dia_chi or "").strip()
@@ -339,64 +342,52 @@ def lay_thoi_tiet(
     }
 
 
+def _sao_luu(tep: Path) -> Path:
+    """Chép file vào thư mục sao-luu của công trình (không để cạnh nhật ký: ở đó chỉ được có một file nhật ký)."""
+    goc = tep.parent.parent if tep.parent.name == "01-dau-vao" else tep.parent
+    thu_muc = goc / "sao-luu"
+    thu_muc.mkdir(exist_ok=True)
+    ban_sao = _ten_moi(thu_muc / f"{tep.stem}_{datetime.now():%Y-%m-%d_%H%M%S}{tep.suffix}")
+    shutil.copy2(tep, ban_sao)
+    return ban_sao
+
+
 def dien_excel_nhat_ky(tep_excel: Path, du_lieu: dict[date, dict[str, str]], ghi_de: bool = False) -> tuple[int, int]:
-    """Điền thời tiết vào các ô trống (Sáng, NĐ sáng, Chiều, NĐ chiều, Tối, NĐ tối) trong file Excel nhật ký."""
-    from openpyxl import load_workbook
+    """Điền thời tiết vào các ô trống (Sáng, NĐ sáng, Chiều, NĐ chiều, Tối, NĐ tối) trong file Excel nhật ký.
 
-    wb = load_workbook(tep_excel)
-    ws = wb.worksheets[0]
-    cot_map = {
-        "lịch": "ngay",
-        "sáng": "sang",
-        "nđ sáng": "nd_sang",
-        "chiều": "chieu",
-        "nđ chiều": "nd_chieu",
-        "tối": "toi",
-        "nđ tối": "nd_toi",
-    }
-    cot: dict[str, int] = {}
-    hang_tieu_de = 0
-    for r in range(1, ws.max_row + 1):
-        ten = [re.sub(r"\s+", " ", str(ws.cell(r, c).value or "")).strip().lower() for c in range(1, ws.max_column + 1)]
-        if "lịch" in ten and "công việc thực hiện" in ten:
-            cot = {cot_map[t]: i + 1 for i, t in enumerate(ten) if t in cot_map}
-            hang_tieu_de = r
-            break
-
-    if not cot or "ngay" not in cot:
-        raise ValueError(f"Không thấy dòng tiêu đề (Lịch, Công việc thực hiện) trong {tep_excel.name}")
-
-    so_ngay = 0
+    Sửa tại chỗ, sau khi đã sao lưu. Ghi bằng TepXlsx vì openpyxl làm mất kết quả đã tính của các ô công thức.
+    """
+    tep = Path(tep_excel).resolve()
+    sheet, cot, dong = doc_bang_nhat_ky(tep)
     so_o = 0
-    khoa_tt = ("sang", "nd_sang", "chieu", "nd_chieu", "toi", "nd_toi")
-
-    for r in range(hang_tieu_de + 1, ws.max_row + 1):
-        v_ngay = ws.cell(r, cot["ngay"]).value
-        ngay_d: date | None = None
-        if isinstance(v_ngay, datetime):
-            ngay_d = v_ngay.date()
-        elif isinstance(v_ngay, date):
-            ngay_d = v_ngay
-        if ngay_d not in du_lieu:
-            continue
-
-        tt = du_lieu[ngay_d]
-        da_sua_dong = False
-        for k in khoa_tt:
-            col_idx = cot.get(k)
-            if not col_idx:
+    ngay_da_dien = set()
+    tam = tep.with_name(tep.name + ".tmp")
+    with TepXlsx(tep) as x:
+        for so, d in dong:
+            tt = du_lieu.get(doc_ngay_o(d["ngay"]))
+            if not tt:
                 continue
-            cell = ws.cell(r, col_idx)
-            rong = cell.value is None or str(cell.value).strip() == ""
-            if (rong or ghi_de) and tt.get(k):
-                cell.value = tt[k]
-                so_o += 1
-                da_sua_dong = True
-        if da_sua_dong:
-            so_ngay += 1
-
-    wb.save(tep_excel)
-    return so_ngay, so_o
+            for k in ("sang", "nd_sang", "chieu", "nd_chieu", "toi", "nd_toi"):
+                if k not in cot or not tt.get(k):
+                    continue
+                o = f"{get_column_letter(cot[k] + 1)}{so}"
+                # ô công thức chưa có kết quả đọc ra trống nhưng không phải ô trống
+                rong = str(d[k] if d[k] is not None else "").strip() == "" and not x.co_cong_thuc(sheet, o)
+                if rong or ghi_de:
+                    x.ghi(sheet, o, tt[k])
+                    so_o += 1
+                    ngay_da_dien.add(so)
+        if not so_o:
+            return 0, 0
+        print(f"Đã sao lưu nhật ký trước khi điền: {_sao_luu(tep)}", file=sys.stderr)
+        x.luu(tam)
+    try:
+        os.replace(tam, tep)
+    except PermissionError as loi:   # đang mở trong Excel: báo đúng tên file nhật ký, không báo tên file tạm
+        raise PermissionError(loi.errno, loi.strerror, str(tep)) from loi
+    finally:
+        tam.unlink(missing_ok=True)
+    return len(ngay_da_dien), so_o
 
 
 def dinh_dang_markdown(ket_qua: dict[str, Any]) -> str:

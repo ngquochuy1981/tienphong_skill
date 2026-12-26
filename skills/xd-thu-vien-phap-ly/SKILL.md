@@ -56,7 +56,7 @@ Bắt buộc:
 Khi người dùng nói đã tải thêm văn bản:
 
 1. Nhắc đặt file vào đúng thư mục nhóm trong `goc\`, tên file nên chứa số hiệu, ví dụ `207_2026_ND-CP quan ly chat luong.pdf`, `QCVN 18_2021_BXD.pdf`. Nên tải bản Word hoặc PDF có lớp chữ; bản scan chỉ dùng khi không còn lựa chọn.
-2. Chạy `luat nap`. Công cụ tự nhận số hiệu từ tên file hoặc từ phần đầu văn bản, gắn với dòng tương ứng trong danh mục.
+2. Chạy `luat nap`. Công cụ tự nhận số hiệu từ tên file hoặc từ phần đầu văn bản, gắn với dòng tương ứng trong danh mục. File đã nạp thì lần sau không đọc/OCR lại; thêm hoặc sửa dòng trong `DANH_MUC.csv` rồi chạy lại `luat nap` để cập nhật tên và tình trạng.
 3. Đọc `RA_SOAT.md` và báo lại cho người dùng bốn việc:
    - văn bản ưu tiên 1 còn thiếu;
    - file đã nạp nhưng chưa có trong danh mục (đề nghị thêm dòng vào `DANH_MUC.csv`);

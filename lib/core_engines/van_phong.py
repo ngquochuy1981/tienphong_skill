@@ -11,7 +11,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import traceback
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 _WORD = {".docx", ".doc", ".rtf"}
 _EXCEL = {".xlsx", ".xls", ".xlsm"}
@@ -32,52 +35,83 @@ def tim_soffice() -> str | None:
 
 
 def _com(ten_ung_dung: str):
-    """Mở ứng dụng Office qua COM (chỉ Windows, cần pywin32). Trả về None nếu không được."""
+    """Mở ứng dụng Office qua COM, đã tắt macro. Trả về None nếu không mở được hoặc không tắt được macro.
+
+    Mở được thì nơi gọi phải Quit() rồi CoUninitialize(): dùng chay_com() thay vì gọi thẳng.
+    """
     if sys.platform != "win32":
         return None
     try:
         import pythoncom
         import win32com.client
-
-        pythoncom.CoInitialize()
-        app = win32com.client.DispatchEx(ten_ung_dung)
-        try:
-            app.Visible = False
-        except Exception:
-            pass
-        return app
-    except Exception:
+    except ImportError:
         return None
+    pythoncom.CoInitialize()
+    app = None
+    try:
+        app = win32com.client.DispatchEx(ten_ung_dung)
+        app.AutomationSecurity = 3   # msoAutomationSecurityForceDisable: file mở ra không chạy được macro
+    except Exception:
+        if app is not None:
+            _thoat(app)
+            app = None
+        pythoncom.CoUninitialize()
+        return None
+    try:
+        app.Visible = False
+    except Exception:
+        pass
+    return app
+
+
+def _thoat(app: Any) -> None:
+    try:
+        app.Quit()
+    except Exception:
+        pass
+
+
+def chay_com(ten_ung_dung: str, viec: Callable[[Any], Any]) -> Any:
+    """Chạy viec(app) trong ứng dụng Office rồi luôn thoát ứng dụng và giải phóng COM."""
+    app = _com(ten_ung_dung)
+    if app is None:
+        raise RuntimeError(f"Không mở được {ten_ung_dung.split('.')[0]}: cần Windows có cài Microsoft Office.")
+    import pythoncom
+
+    try:
+        return viec(app)
+    except Exception as exc:
+        traceback.clear_frames(exc.__traceback__)   # nhả tài liệu còn giữ trong viec() trước CoUninitialize
+        raise
+    finally:
+        _thoat(app)
+        app = None
+        pythoncom.CoUninitialize()
+
+
+def co_word() -> bool:
+    try:
+        return chay_com("Word.Application", lambda app: True)
+    except Exception:
+        return False
 
 
 def _word_luu(nguon: Path, dich: Path, dinh_dang: int) -> bool:
-    word = _com("Word.Application")
-    if word is None:
-        return False
-    try:
+    def viec(word: Any) -> None:
         word.DisplayAlerts = 0
-        doc = word.Documents.Open(str(nguon), ReadOnly=True, AddToRecentFiles=False)
+        doc = word.Documents.Open(str(nguon), ConfirmConversions=False, ReadOnly=True, AddToRecentFiles=False)
         try:
             doc.SaveAs2(str(dich), FileFormat=dinh_dang)
         finally:
             doc.Close(False)
-        return dich.exists()
-    except Exception:
-        return False
-    finally:
-        try:
-            word.Quit()
-        except Exception:
-            pass
+
+    return _chuyen("Word.Application", viec, dich)
 
 
 def _excel_luu(nguon: Path, dich: Path, pdf: bool) -> bool:
-    excel = _com("Excel.Application")
-    if excel is None:
-        return False
-    try:
+    def viec(excel: Any) -> None:
         excel.DisplayAlerts = False
-        wb = excel.Workbooks.Open(str(nguon), ReadOnly=True)
+        wb = excel.Workbooks.Open(str(nguon), UpdateLinks=0, ReadOnly=True)
         try:
             if pdf:
                 wb.ExportAsFixedFormat(0, str(dich))
@@ -85,34 +119,27 @@ def _excel_luu(nguon: Path, dich: Path, pdf: bool) -> bool:
                 wb.SaveAs(str(dich), FileFormat=51)
         finally:
             wb.Close(False)
-        return dich.exists()
-    except Exception:
-        return False
-    finally:
-        try:
-            excel.Quit()
-        except Exception:
-            pass
+
+    return _chuyen("Excel.Application", viec, dich)
 
 
 def _ppt_pdf(nguon: Path, dich: Path) -> bool:
-    ppt = _com("PowerPoint.Application")
-    if ppt is None:
-        return False
-    try:
+    def viec(ppt: Any) -> None:
         bai = ppt.Presentations.Open(str(nguon), ReadOnly=True, WithWindow=False)
         try:
             bai.SaveAs(str(dich), 32)
         finally:
             bai.Close()
-        return dich.exists()
+
+    return _chuyen("PowerPoint.Application", viec, dich)
+
+
+def _chuyen(ten_ung_dung: str, viec: Callable[[Any], None], dich: Path) -> bool:
+    try:
+        chay_com(ten_ung_dung, viec)
     except Exception:
         return False
-    finally:
-        try:
-            ppt.Quit()
-        except Exception:
-            pass
+    return dich.exists()
 
 
 def _soffice_chuyen(nguon: Path, dich: Path, kieu: str) -> bool:

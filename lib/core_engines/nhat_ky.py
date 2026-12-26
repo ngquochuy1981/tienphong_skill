@@ -48,23 +48,52 @@ def tim_file_nhat_ky(cong_trinh: Path) -> Path:
     return ds[0]
 
 
-def doc_nhat_ky(tep: Path, tu: date, den: date) -> list[dict[str, Any]]:
+def doc_ngay_o(v: Any) -> date | None:
+    """Ngày trong ô Excel: ô kiểu ngày, hoặc chữ dd/mm/yyyy. Không phải ngày thì None."""
+    if isinstance(v, datetime):
+        return v.date()
+    if isinstance(v, date):
+        return v
+    try:
+        return doc_ngay(v) if isinstance(v, str) else None
+    except ValueError:
+        return None
+
+
+def doc_bang_nhat_ky(tep: Path) -> tuple[str, dict[str, int], list[tuple[int, dict[str, Any]]]]:
+    """Đọc sheet đầu của Excel nhật ký: (tên sheet, khóa -> cột tính từ 0, [(số hàng, {khóa: giá trị})])."""
     from openpyxl import load_workbook
 
-    ws = load_workbook(tep, data_only=False, read_only=True).worksheets[0]
-    cot: dict[str, int] = {}
-    ngay_ds = []
-    for hang in ws.iter_rows(values_only=True):
-        if not cot:
+    # data_only: ô công thức cho kết quả Excel đã tính, không phải chữ "=B2+1"
+    wb = load_workbook(tep, data_only=True, read_only=True)
+    try:
+        ws = wb.worksheets[0]
+        cot: dict[str, int] = {}
+        dong = []
+        for so, hang in enumerate(ws.iter_rows(values_only=True), start=1):
+            if cot:
+                dong.append((so, {k: hang[i] if i < len(hang) else None for k, i in cot.items()}))
+                continue
             ten = [re.sub(r"\s+", " ", str(v or "")).strip().lower() for v in hang]
             if "lịch" in ten and "công việc thực hiện" in ten:
                 cot = {COT[t]: i for i, t in enumerate(ten) if t in COT}
-            continue
-        ngay = hang[cot["ngay"]] if cot["ngay"] < len(hang) else None
-        if isinstance(ngay, datetime) and tu <= ngay.date() <= den:
-            ngay_ds.append({k: hang[i] if i < len(hang) else None for k, i in cot.items()} | {"ngay": ngay.date()})
-    if not cot:
-        raise ValueError(f"Không thấy dòng tiêu đề (Lịch, Công việc thực hiện) trong {tep.name}")
+        if not cot:
+            raise ValueError(f"Không thấy dòng tiêu đề (Lịch, Công việc thực hiện) trong {tep.name}")
+        return ws.title, cot, dong
+    finally:
+        wb.close()
+
+
+def doc_nhat_ky(tep: Path, tu: date, den: date, thieu: list[str] | None = None) -> list[dict[str, Any]]:
+    ngay_ds = []
+    for so, d in doc_bang_nhat_ky(tep)[2]:
+        ngay = doc_ngay_o(d["ngay"])
+        if ngay is None:
+            if thieu is not None and (_chu(d["ngay"]) or _chu(d["cong_viec"])):
+                thieu.append(f"Nhật ký: bỏ qua dòng {so} vì ô Lịch không đọc được ngày ('{_chu(d['ngay'])}') – nhập "
+                             "dd/mm/yyyy; ô là công thức thì mở file bằng Excel rồi lưu lại")
+        elif tu <= ngay <= den:
+            ngay_ds.append(d | {"ngay": ngay})
     return sorted(ngay_ds, key=lambda d: d["ngay"])
 
 
@@ -83,7 +112,7 @@ def xuat_nhat_ky(tep_excel: Path | str, tu: date, den: date, ra: Path, thieu: li
     from lxml import etree
 
     mac_dinh = mac_dinh or {}
-    ngay_ds = doc_nhat_ky(Path(tep_excel), tu, den)
+    ngay_ds = doc_nhat_ky(Path(tep_excel), tu, den, thieu)
     if not ngay_ds:
         raise ValueError(f"File nhật ký không có ngày nào trong khoảng {tu:%d/%m/%Y} – {den:%d/%m/%Y}.")
     have = {d["ngay"] for d in ngay_ds}
@@ -96,6 +125,8 @@ def xuat_nhat_ky(tep_excel: Path | str, tu: date, den: date, ra: Path, thieu: li
     than = doc.element.body
     khung = than.find(qn("w:tbl"))
     ngan = khung.getnext()
+    if ngan is None or ngan.tag != qn("w:p"):   # mẫu chỉ có một bảng: phần tử kế là sectPr, không được nhân ra
+        ngan = etree.Element(qn("w:p"))
     sect = than.find(qn("w:sectPr"))
     for con in list(than):
         if con is not sect:

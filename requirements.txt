@@ -1,0 +1,27 @@
+# Pinned versions used by scripts/cai_dat.py (pip install -c requirements.txt <package>).
+# Keep this file ASCII: old pip on Windows may read it with the system code page.
+# Package list must match THU_VIEN in scripts/cai_dat.py (checked by tests).
+python-docx==1.2.0
+docxtpl==0.20.2
+openpyxl==3.1.5
+python-pptx==1.0.2
+pypdf==7.4.2
+jinja2==3.1.6
+pyyaml==6.0.5
+pytesseract==0.3.13
+seaborn==0.13.2
+pillow==13.0.0; python_version >= "3.11"
+pillow==12.3.0; python_version < "3.11"
+pdfplumber==0.11.11; python_version >= "3.11"
+pdfplumber==0.11.10; python_version < "3.11"
+reportlab==5.2.0; python_version >= "3.11"
+reportlab==5.1.0; python_version < "3.11"
+pymupdf==2.3; python_version >= "3.11"
+pymupdf==1.28.2; python_version < "3.11"
+pillow-heif==1.9.0; python_version >= "3.11"
+pillow-heif==1.8.1; python_version < "3.11"
+pandas==3.1.2; python_version >= "3.11"
+pandas==2.3.3; python_version < "3.11"
+matplotlib==3.11.2; python_version >= "3.11"
+matplotlib==3.10.9; python_version < "3.11"
+pywin32==312; sys_platform == "win32"

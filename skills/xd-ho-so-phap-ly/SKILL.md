@@ -18,7 +18,7 @@ Mọi căn cứ pháp lý trong skill này lấy qua skill `xd-thu-vien-phap-ly`
 Lấy `mau\ho-so-phap-ly\khung_ho_so_phap_ly.csv` làm khung đầu mục ban đầu (7 nhóm). Khung này rút từ danh mục của một gói thầu cung cấp, lắp đặt thiết bị, chưa đối chiếu với quy định: giữ thứ tự, thêm hoặc đánh dấu "không áp dụng" theo từng công trình.
 
 1. Tra thư viện danh mục hồ sơ theo quy định (tìm "danh mục hồ sơ hoàn thành công trình", "hồ sơ quản lý chất lượng", "điều kiện khởi công", "điều kiện nghiệm thu"). Chép đúng các đầu mục kèm số hiệu, điều, phụ lục.
-2. Bổ sung yêu cầu riêng theo hợp đồng và theo loại, cấp công trình, nguồn vốn. Có mẫu của Viện trong `mau\ho-so-phap-ly\` thì gộp vào.
+2. Bổ sung yêu cầu riêng theo hợp đồng và theo loại, cấp công trình, nguồn vốn. Có mẫu của đơn vị trong `mau\ho-so-phap-ly\` thì gộp vào.
 3. Chia nhóm theo giai đoạn: chuẩn bị đầu tư và thiết kế; điều kiện khởi công; quản lý chất lượng trong thi công (vật liệu, thí nghiệm, nghiệm thu công việc – giai đoạn, nhật ký, bản vẽ hoàn công); an toàn – môi trường – phòng cháy; nghiệm thu hoàn thành và bàn giao.
 
 **Đối chiếu.** Chuyển hồ sơ hiện có sang Markdown (`convert`), rồi lập bảng:
@@ -41,7 +41,7 @@ Kết quả: bảng rà soát (xuất Excel bằng `md2xlsx`) và báo cáo ng�
 4. Dưới tiêu đề hoặc ở phần căn cứ ghi đúng văn bản quy định mẫu đó.
 5. Biên bản nghiệm thu: thành phần ký, điều kiện nghiệm thu, nội dung kết luận lấy theo điều khoản đã tra và theo hợp đồng; AI soạn nội dung, kết luận "đồng ý/không đồng ý nghiệm thu" do các bên quyết định.
 
-Thư viện chưa có văn bản chứa mẫu: báo người dùng tải về (nêu tên văn bản theo `DANH_MUC.csv`); trong lúc chờ có thể soạn theo mẫu của Viện trong thư mục `mau\`, ghi chú "chưa đối chiếu mẫu theo quy định".
+Thư viện chưa có văn bản chứa mẫu: báo người dùng tải về (nêu tên văn bản theo `DANH_MUC.csv`); trong lúc chờ có thể soạn theo mẫu của đơn vị trong thư mục `mau\`, ghi chú "chưa đối chiếu mẫu theo quy định".
 
 ## 3. Văn bản tư vấn, trả lời
 

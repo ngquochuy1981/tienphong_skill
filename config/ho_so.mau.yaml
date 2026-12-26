@@ -2,10 +2,10 @@
 # AI đọc file này để điền tên, chức danh, đơn vị vào báo cáo. Ô nào để trống thì AI phải hỏi, không tự bịa.
 
 nguoi_dung:
-  ho_ten: "Nguyễn Tiên Phong"
-  trinh_do: "Kỹ sư xây dựng dân dụng"
+  ho_ten: ""                  # ví dụ: Nguyễn Văn A
+  trinh_do: ""                # ví dụ: Kỹ sư xây dựng dân dụng
   chuc_danh: "Tư vấn giám sát"
-  don_vi: "Viện Khoa học Công nghệ Xây dựng – Phân viện miền Trung"
+  don_vi: ""                  # tên đầy đủ của đơn vị tư vấn giám sát
   dia_chi_don_vi: ""
   chung_chi_hanh_nghe:        # ghi đúng theo chứng chỉ đang còn hạn
     so: ""
@@ -18,4 +18,4 @@ nguoi_dung:
 trinh_bay:
   font: "Times New Roman"
   co_chu: 13
-  dia_danh: "Đà Nẵng"         # dùng cho dòng "…, ngày … tháng … năm …"
+  dia_danh: ""                # dùng cho dòng "…, ngày … tháng … năm …"

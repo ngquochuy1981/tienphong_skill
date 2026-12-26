@@ -8,10 +8,10 @@ Cú pháp Markdown hỗ trợ (ngoài tiêu đề, đoạn văn, **đậm**, *ng
     ---
 
     :::quoc-hieu                <- khối tiêu ngữ 2 cột của văn bản hành chính
-    co_quan_chu_quan: VIỆN KHCN XÂY DỰNG
-    co_quan: PHÂN VIỆN MIỀN TRUNG
+    co_quan_chu_quan: TÊN CƠ QUAN CHỦ QUẢN
+    co_quan: TÊN ĐƠN VỊ TƯ VẤN GIÁM SÁT
     so: 12/BC-TVGS
-    dia_danh_ngay: Đà Nẵng, ngày 05 tháng 12 năm 2026
+    dia_danh_ngay: Hà Nội, ngày 05 tháng 12 năm 2026
     :::
 
     ![Chú thích ảnh](duong/dan/anh.jpg)      <- nhiều ảnh liền nhau tự xếp lưới 2 cột
@@ -21,7 +21,7 @@ Cú pháp Markdown hỗ trợ (ngoài tiêu đề, đoạn văn, **đậm**, *ng
     ĐẠI DIỆN NHÀ THẦU | TƯ VẤN GIÁM SÁT
     (Ký, ghi rõ họ tên) | (Ký, ghi rõ họ tên)
     |
-    Nguyễn Văn A | Nguyễn Tiên Phong
+    Nguyễn Văn A | Trần Văn B
     :::
 """
 
@@ -35,6 +35,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
+from xml.sax.saxutils import escape
 
 QUOC_HIEU = "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM"
 TIEU_NGU = "Độc lập - Tự do - Hạnh phúc"
@@ -202,27 +204,30 @@ def _chu_tran(text: str) -> str:
 
 
 def _tim_anh(duong_dan: str, thu_muc_goc: Path) -> Path | None:
-    duong_dan = duong_dan.replace("%20", " ")
     if duong_dan.lower().startswith("file:///"):
         duong_dan = duong_dan[8:] if re.match(r"file:///[A-Za-z]:", duong_dan) else duong_dan[7:]
-    p = Path(duong_dan).expanduser()
-    if not p.is_absolute():
-        p = thu_muc_goc / p
-    return p if p.exists() else None
+    # thử nguyên văn trước: tên file thật có thể chứa dấu %, vd 'dat 50%25.jpg'
+    for ten in dict.fromkeys((duong_dan, unquote(duong_dan))):
+        p = Path(ten).expanduser()
+        if not p.is_absolute():
+            p = thu_muc_goc / p
+        if p.exists():
+            return p
+    return None
 
 
 def _anh_gon(tep: Path, canh_dai_px: int = 1600) -> tuple[io.BytesIO, float]:
     """Xoay ảnh đúng chiều, thu nhỏ ảnh điện thoại; trả về (dữ liệu JPEG, tỉ lệ cao/rộng)."""
     from .ocr import mo_anh
 
-    anh = mo_anh(tep)
-    if anh.mode not in ("RGB", "L"):
-        anh = anh.convert("RGB")
-    anh.thumbnail((canh_dai_px, canh_dai_px))
     bo_dem = io.BytesIO()
-    anh.save(bo_dem, format="JPEG", quality=85)
+    with mo_anh(tep) as goc:
+        anh = goc if goc.mode in ("RGB", "L") else goc.convert("RGB")
+        anh.thumbnail((canh_dai_px, canh_dai_px))
+        anh.save(bo_dem, format="JPEG", quality=85)
+        ti_le = anh.size[1] / anh.size[0]
     bo_dem.seek(0)
-    return bo_dem, anh.size[1] / anh.size[0]
+    return bo_dem, ti_le
 
 
 def _canh_bao(thong_bao: str) -> None:
@@ -481,8 +486,6 @@ def _dang_ky_font_pdf() -> str:
 
 
 def _markup(text: str) -> str:
-    from xml.sax.saxutils import escape
-
     phan = []
     for chu, dam, nghieng in tach_inline(text):
         if chu == "\n":
@@ -570,11 +573,15 @@ def _md_sang_pdf_reportlab(md: str, tep_ra: Path, thu_muc_goc: Path) -> Path:
                 tep = _tim_anh(duong_dan, thu_muc_goc)
                 if tep is None:
                     _canh_bao(f"Không tìm thấy ảnh: {duong_dan}")
-                    o_anh.append([Paragraph(f"<i>[Thiếu ảnh: {duong_dan}]</i>", o_giua)])
+                    o_anh.append([Paragraph(f"<i>[Thiếu ảnh: {escape(duong_dan)}]</i>", o_giua)])
                     continue
-                du_lieu, ti_le = _anh_gon(tep)
-                r_anh = rong_o if rong_o * ti_le <= 11 * cm else 11 * cm / ti_le
-                noi_dung: list[Any] = [Image(du_lieu, width=r_anh, height=r_anh * ti_le)]
+                try:
+                    du_lieu, ti_le = _anh_gon(tep)
+                    r_anh = rong_o if rong_o * ti_le <= 11 * cm else 11 * cm / ti_le
+                    noi_dung: list[Any] = [Image(du_lieu, width=r_anh, height=r_anh * ti_le)]
+                except Exception as exc:
+                    _canh_bao(f"Không chèn được ảnh {tep.name}: {exc}")
+                    noi_dung = [Paragraph(f"<i>[Lỗi ảnh: {escape(tep.name)}]</i>", o_giua)]
                 if chu_thich:
                     noi_dung.append(Paragraph(f"<i>{_markup(chu_thich)}</i>", o_giua))
                 o_anh.append(noi_dung)
@@ -584,13 +591,15 @@ def _md_sang_pdf_reportlab(md: str, tep_ra: Path, thu_muc_goc: Path) -> Path:
                 truyen += [khong_vien(hang, [rong / so_cot] * so_cot), Spacer(1, 8)]
         elif k.loai == "quoc_hieu":
             d = k.du_lieu
-            trai = (d.get("co_quan_chu_quan", "").upper() + "<br/>" if d.get("co_quan_chu_quan") else "")
-            trai += f"<b>{d.get('co_quan', '').upper()}</b>"
+            trai = (_markup(d["co_quan_chu_quan"].upper()) + "<br/>" if d.get("co_quan_chu_quan") else "")
+            trai += f"<b>{_markup(d.get('co_quan', '').upper())}</b>"
             if d.get("so"):
-                trai += f"<br/>Số: {d['so']}"
+                trai += f"<br/>{_markup('Số: ' + d['so'])}"
+            if d.get("trich_yeu"):
+                trai += f"<br/>{_markup('V/v ' + d['trich_yeu'])}"
             phai = f"<b>{QUOC_HIEU}<br/>{TIEU_NGU}</b>"
             if d.get("dia_danh_ngay"):
-                phai += f"<br/><i>{d['dia_danh_ngay']}</i>"
+                phai += f"<br/><i>{_markup(d['dia_danh_ngay'])}</i>"
             nho = ParagraphStyle("qh", parent=giua, fontSize=co - 1, leading=co * 1.3)
             truyen += [khong_vien([[Paragraph(trai, nho), Paragraph(phai, nho)]], [rong * 0.42, rong * 0.58]), Spacer(1, 12)]
         elif k.loai == "chu_ky" and k.hang:
@@ -624,6 +633,7 @@ def _md_sang_pdf_reportlab(md: str, tep_ra: Path, thu_muc_goc: Path) -> Path:
 _SO_NGUYEN = re.compile(r"^-?\d+$")
 _SO_VN = re.compile(r"^-?\d{1,3}(\.\d{3})+(,\d+)?$|^-?\d+,\d+$")
 _PHAN_TRAM = re.compile(r"^-?\d+([.,]\d+)?\s*%$")
+_GIONG_CONG_THUC = ("=", "+", "-", "@")   # nội dung lấy từ tài liệu ngoài không được chạy như công thức
 _NGAY = re.compile(r"^(\d{1,2})/(\d{1,2})/(\d{4})$")
 
 
@@ -693,6 +703,9 @@ def md_sang_xlsx(md: str, tep_ra: Path | str) -> Path:
                     o.alignment = Alignment(vertical="top", wrap_text=True)
                     if dinh_dang:
                         o.number_format = dinh_dang
+                if isinstance(o.value, str) and o.value.startswith(_GIONG_CONG_THUC):
+                    o.data_type = "s"        # openpyxl coi chữ bắt đầu bằng "=" là công thức
+                    o.quotePrefix = True     # như gõ dấu ' ở đầu: sửa ô trong Excel vẫn là chữ
         for c in range(1, len(k.hang[0]) + 1):
             dai = max(len(_chu_tran(h[c - 1])) for h in k.hang)
             ws.column_dimensions[get_column_letter(c)].width = min(max(dai + 2, 8), 60)

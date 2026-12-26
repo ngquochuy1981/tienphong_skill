@@ -223,7 +223,9 @@ class ExcelEngine(BaseDocumentEngine):
             raise TemplateError(f"Không tìm thấy template: {template_path}")
 
         try:
-            wb = load_workbook(str(template_path), data_only=False)
+            # chỉ giữ macro khi file ra cũng là .xlsm: macro nằm trong .xlsx thì Excel không mở được
+            co_macro = template_path.suffix.lower() == output_path.suffix.lower() == ".xlsm"
+            wb = load_workbook(str(template_path), data_only=False, keep_vba=co_macro)
         except Exception as exc:
             raise TemplateError(f"Không mở được template: {exc}") from exc
 
@@ -242,6 +244,10 @@ class ExcelEngine(BaseDocumentEngine):
             raise TemplateError(
                 f"Render template thất bại ({template_path.name}): {exc}"
             ) from exc
+        finally:
+            if wb.vba_archive is not None:
+                wb.vba_archive.close()
+            wb.close()
 
     # ── Private helpers ───────────────────────────────────────────────────
 
@@ -258,8 +264,9 @@ class ExcelEngine(BaseDocumentEngine):
                     if key in data and data[key] is not None:
                         cell.value = data[key]
                     continue
+                # thiếu dữ liệu (không có khóa hoặc None) thì để nguyên {{key}} cho thấy chỗ thiếu
                 new_val = _PLACEHOLDER_RE.sub(
-                    lambda m: str(data.get(m.group(1), m.group(0))),
+                    lambda m: m.group(0) if data.get(m.group(1)) is None else str(data[m.group(1)]),
                     original,
                 )
                 if new_val != original:

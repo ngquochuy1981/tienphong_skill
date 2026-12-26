@@ -42,6 +42,13 @@ tien_do:
 bao_cao:
   ngay_bao_cao_tuan_dau_tien: ""   # dd/mm/yyyy – để đánh số tuần trong tháng và rà tuần còn thiếu
   # dong_tien_do_phu_luc: [[11, 188], [194, 198]]   # chỉ sửa khi sheet tiến độ của phụ lục mẫu khác dòng
+  # Quy tắc riêng của công trình cho lệnh chuan-hoa-bao-cao (so đúng từng chữ). Bỏ dấu # đầu dòng để dùng.
+  # chuan_hoa:
+  #   thay_so_hieu:              # số hiệu còn sót từ mẫu cũ, ở phần đầu báo cáo Word
+  #     - {tim: "/2025/DU-AN-CU/", thay: "/2026/DU-AN-MOI/"}
+  #   sua_hang_muc:              # sửa chữ sai trong cột Hạng mục của PL04
+  #     - {tim: "nhà là việc", thay: "nhà làm việc"}
+  #   bo_duoi_hang_muc: ["/Chi tiết thừa"]   # bỏ phần này nếu nằm ở cuối tên hạng mục
   ky_bao_cao_dinh_ky: ""       # tuần / tháng / quý – theo hợp đồng TVGS
   noi_nhan: []
   quy_tac_so_van_ban: ""       # ví dụ: "…/BC-TVGS"

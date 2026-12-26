@@ -23,9 +23,14 @@ Cách dùng:
 """
 
 import argparse
+import io
 import json
 import os
 import sys
+
+for _luong in (sys.stdout, sys.stderr):   # console Windows không in được hết tiếng Việt, emoji
+    if hasattr(_luong, "reconfigure"):
+        _luong.reconfigure(encoding="utf-8", errors="replace")
 
 try:
     from openpyxl import Workbook
@@ -168,7 +173,7 @@ def json_to_excel(json_path: str, output_path: str,
         ws.title = sheet_name[:31]   # Excel giới hạn 31 ký tự tên sheet
 
         df = pd.DataFrame(data)
-        with pd.ExcelWriter("_tmp_ws.xlsx", engine="openpyxl") as tmp:
+        with pd.ExcelWriter(io.BytesIO(), engine="openpyxl") as tmp:
             df.to_excel(tmp, index=False, sheet_name="tmp")
             tmp_ws = tmp.book["tmp"]
             # Copy data vào ws thật
@@ -181,10 +186,6 @@ def json_to_excel(json_path: str, output_path: str,
     # Xóa sheet mặc định rỗng nếu có (khi workbook được tạo mới và có nhiều sheet)
     if len(wb.worksheets) > 1 and wb.worksheets[0].max_row == 0:
         del wb[wb.worksheets[0].title]
-
-    # Dọn file tạm
-    if os.path.exists("_tmp_ws.xlsx"):
-        os.remove("_tmp_ws.xlsx")
 
     wb.save(output_path)
     sheet_names = [ws.title for ws in wb.worksheets]

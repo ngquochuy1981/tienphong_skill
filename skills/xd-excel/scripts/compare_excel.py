@@ -1,6 +1,7 @@
 """So sánh 2 file Excel (cũ và mới), xuất báo cáo thay đổi dạng Markdown.
 
 Chỉ đọc cả hai file gốc (read-only), không ghi đè hay chỉnh sửa.
+Phần so sánh nằm ở lib/core_engines/so_sanh_excel.py của plugin.
 Cách dùng:
     py -3 compare_excel.py "<file_cu.xlsx>" "<file_moi.xlsx>" [-o "<bao_cao.md>"] [--max-diff 200]
 """
@@ -10,57 +11,30 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import sys
+from contextlib import closing
 from pathlib import Path
 
 import openpyxl
 from openpyxl.utils import get_column_letter
 
+_LIB = Path(__file__).resolve().parents[3] / "lib"
+if _LIB.is_dir():   # chép riêng thư mục skill đi nơi khác thì dùng core_engines đã đăng ký khi cài plugin
+    sys.path.insert(0, str(_LIB))
+from core_engines.so_sanh_excel import chuan_gia_tri, so_sanh_o  # noqa: E402
 
-def norm(val: object) -> str:
-    if val is None:
-        return ""
-    if isinstance(val, (dt.datetime, dt.date)):
-        return val.strftime("%d/%m/%Y")
-    if isinstance(val, float):
-        return f"{val:.6g}"
-    return str(val).strip()
+norm = chuan_gia_tri   # tên cũ của hàm này trong script
 
 
 def compare_workbooks(old_path: Path, new_path: Path, max_diff: int) -> str:
-    wb_old = openpyxl.load_workbook(old_path, data_only=True)
-    wb_new = openpyxl.load_workbook(new_path, data_only=True)
-
-    old_sheets = set(wb_old.sheetnames)
-    new_sheets = set(wb_new.sheetnames)
-    added_sheets = [s for s in wb_new.sheetnames if s not in old_sheets]
-    removed_sheets = [s for s in wb_old.sheetnames if s not in new_sheets]
-    common_sheets = [s for s in wb_new.sheetnames if s in old_sheets]
-
-    diffs: list[tuple[str, str, str, str]] = []
-    total_diffs = 0
-    truncated = False
-
-    for sheet_name in common_sheets:
-        ws_o = wb_old[sheet_name]
-        ws_n = wb_new[sheet_name]
-        max_r = max(ws_o.max_row, ws_n.max_row)
-        max_c = max(ws_o.max_column, ws_n.max_column)
-
-        for r in range(1, max_r + 1):
-            for c in range(1, max_c + 1):
-                vo = norm(ws_o.cell(row=r, column=c).value)
-                vn = norm(ws_n.cell(row=r, column=c).value)
-                if vo != vn:
-                    total_diffs += 1
-                    if len(diffs) < max_diff:
-                        coord = f"{get_column_letter(c)}{r}"
-                        diffs.append((sheet_name, coord, vo, vn))
-                    else:
-                        truncated = True
+    with closing(openpyxl.load_workbook(old_path, data_only=True)) as wb_old, \
+            closing(openpyxl.load_workbook(new_path, data_only=True)) as wb_new:
+        added_sheets = [s for s in wb_new.sheetnames if s not in wb_old.sheetnames]
+        removed_sheets = [s for s in wb_old.sheetnames if s not in wb_new.sheetnames]
+        diffs, total_diffs = so_sanh_o(wb_old, wb_new, max_diff)
 
     now_str = dt.datetime.now().strftime("%d/%m/%Y %H:%M")
     lines = [
-        f"# Báo cáo đối chiếu Excel",
+        "# Báo cáo đối chiếu Excel",
         "",
         f"- File cũ: `{old_path.name}`",
         f"- File mới: `{new_path.name}`",
@@ -71,7 +45,7 @@ def compare_workbooks(old_path: Path, new_path: Path, max_diff: int) -> str:
         "",
     ]
 
-    if not diffs:
+    if not total_diffs:
         lines.append("Không có ô nào thay đổi giá trị trong các sheet chung.")
         return "\n".join(lines) + "\n"
 
@@ -83,12 +57,13 @@ def compare_workbooks(old_path: Path, new_path: Path, max_diff: int) -> str:
             "|---:|---|---|---|---|",
         ]
     )
-    for idx, (sh, coord, vo, vn) in enumerate(diffs, start=1):
+    for idx, (sh, r, c, vo, vn) in enumerate(diffs, start=1):
+        coord = f"{get_column_letter(c)}{r}"
         vo_esc = vo.replace("|", "\\|").replace("\n", " ")
         vn_esc = vn.replace("|", "\\|").replace("\n", " ")
         lines.append(f"| {idx} | `{sh}` | `{coord}` | {vo_esc} | {vn_esc} |")
 
-    if truncated:
+    if total_diffs > len(diffs):
         lines.extend(
             [
                 "",
@@ -100,8 +75,9 @@ def compare_workbooks(old_path: Path, new_path: Path, max_diff: int) -> str:
 
 
 def main() -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
+    for luong in (sys.stdout, sys.stderr):
+        if hasattr(luong, "reconfigure"):
+            luong.reconfigure(encoding="utf-8", errors="replace")
 
     parser = argparse.ArgumentParser(description="So sánh 2 file Excel theo giá trị hiển thị.")
     parser.add_argument("old_file", help="Đường dẫn file Excel cũ")
