@@ -194,7 +194,7 @@ def _lenh_nhatky(a: argparse.Namespace) -> None:
 
 
 def _lenh_thoitiet(a: argparse.Namespace) -> None:
-    from .thoi_tiet import dinh_dang_markdown, lenh_thoi_tiet
+    from .thoi_tiet import dinh_dang_html, dinh_dang_markdown, lenh_thoi_tiet
 
     kq, kq_excel = lenh_thoi_tiet(
         cong_trinh=a.cong_trinh,
@@ -204,15 +204,26 @@ def _lenh_thoitiet(a: argparse.Namespace) -> None:
         dien_excel=a.dien_excel,
         tep_excel=a.excel,
         ghi_de=a.ghi_de,
+        toa_do=a.toa_do,
     )
     if a.format == "json":
         xuat = {
             **kq,
             "ngay": {f"{k:%d/%m/%Y}": v for k, v in sorted(kq["ngay"].items())},
         }
-        print(json.dumps(xuat, ensure_ascii=False, indent=2))
+        noi_dung = json.dumps(xuat, ensure_ascii=False, indent=2)
+    elif a.format == "html":
+        noi_dung = dinh_dang_html(kq)
     else:
-        print(dinh_dang_markdown(kq))
+        noi_dung = dinh_dang_markdown(kq)
+
+    if a.out:
+        tep_out = Path(a.out)
+        tep_out.parent.mkdir(parents=True, exist_ok=True)
+        tep_out.write_text(noi_dung, encoding="utf-8")
+        print(f"Đã xuất thời tiết ({a.format}): {tep_out.resolve()}")
+    else:
+        print(noi_dung)
     if kq_excel is not None:
         so_ngay, so_o = kq_excel
         print(f"\nĐã điền Excel nhật ký: {so_ngay} ngày ({so_o} ô).")
@@ -331,6 +342,22 @@ def _lenh_kho_chu_thich(a: argparse.Namespace) -> None:
     print(f"Đã xuất trang quản lý kho chú thích: {tep}")
 
 
+def _lenh_chuan_hoa_bao_cao(a: argparse.Namespace) -> None:
+    from .chuan_hoa_bao_cao import chuan_hoa_thu_muc
+
+    logs = chuan_hoa_thu_muc(
+        a.thu_muc,
+        chi_kiem_tra=a.chi_kiem_tra,
+        xuat_html=a.xuat_html,
+        gom_tuan=a.gom_tuan,
+    )
+    if not logs:
+        print("Không phát hiện lỗi cần chuẩn hóa.")
+    else:
+        for line in logs:
+            print(line)
+
+
 def main() -> None:
     _utf8()
     p = argparse.ArgumentParser(prog="python -m core_engines", description="Đọc tài liệu sang Markdown và xuất báo cáo Word/PDF/Excel.")
@@ -426,12 +453,14 @@ def main() -> None:
     s = sub.add_parser("thoitiet", help="Lấy thời tiết 3 buổi (Open-Meteo) theo địa chỉ công trình")
     s.add_argument("cong_trinh", nargs="?", help="thư mục công trình (đọc dia_diem/toa_do trong thong_tin_cong_trinh.yaml)")
     s.add_argument("--dia-chi", help="địa chỉ khu vực thi công (dùng thay hoặc khi chưa có thư mục công trình)")
+    s.add_argument("--toa-do", help="tọa độ công trình dạng 'lat, lon' hoặc DMS (vd: 16°04'35.8\"N 108°09'30.9\"E)")
     s.add_argument("--tu", help="từ ngày dd/mm/yyyy (mặc định: hôm nay)")
     s.add_argument("--den", help="đến ngày dd/mm/yyyy (mặc định: bằng --tu)")
     s.add_argument("--dien-excel", action="store_true", help="tự điền vào các ô trống Sáng/Chiều/Tối và NĐ trong Excel nhật ký")
     s.add_argument("--excel", help="chỉ định file Excel nhật ký cụ thể (tự bật --dien-excel)")
     s.add_argument("--ghi-de", action="store_true", help="ghi đè cả ô thời tiết đã có dữ liệu trong Excel")
-    s.add_argument("--format", choices=["md", "json"], default="md")
+    s.add_argument("--format", choices=["md", "json", "html"], default="md")
+    s.add_argument("--out", help="đường dẫn file đầu ra (vd: thoi_tiet.html)")
     s.set_defaults(ham=_lenh_thoitiet)
 
     s = sub.add_parser("homnay", help="Việc còn thiếu: nhật ký, báo cáo tuần, lịch nghiệm thu 3 ngày tới")
@@ -460,6 +489,13 @@ def main() -> None:
     s.add_argument("--nhap", help="Nạp/ghi đè kho chú thích từ file JSON đã chỉnh")
     s.add_argument("--out", help="Đường dẫn file HTML đầu ra")
     s.set_defaults(ham=_lenh_kho_chu_thich)
+
+    s = sub.add_parser("chuan-hoa-bao-cao", help="Chuẩn hóa báo cáo .docx, phụ lục .xlsx (gộp trùng PL04, bỏ Tuần X: PL05) và xuất HTML")
+    s.add_argument("thu_muc", help="Thư mục chứa báo cáo và phụ lục")
+    s.add_argument("--chi-kiem-tra", action="store_true", help="Chỉ kiểm tra và liệt kê lỗi, không sửa file")
+    s.add_argument("--xuat-html", action="store_true", help="Xuất HTML trọn bộ cho phụ lục .xlsx (mặc định chỉ xuất báo cáo tháng)")
+    s.add_argument("--gom-tuan", action="store_true", help="Xuất thêm HTML cho các phụ lục trong thư mục Báo cáo tuần")
+    s.set_defaults(ham=_lenh_chuan_hoa_bao_cao)
 
     s = sub.add_parser("kiem-tra", help="Kiểm tra cài đặt và tạo thư mục dữ liệu")
     s.set_defaults(ham=_lenh_kiem_tra)
