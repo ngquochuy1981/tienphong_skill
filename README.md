@@ -128,13 +128,28 @@ Lấy từng dòng của file Excel nhật ký (trong `01-dau-vao\`, tên có ch
 
 ```
 lib\core_engines\      mã nguồn Python (engine Word, Excel, PDF, PowerPoint, ảnh; OCR; xuất bản; thư viện luật)
-skills\                xd-docx, xd-excel, xd-pdf, xd-pptx, xd-hinh-anh, xd-thu-vien-phap-ly,
-                       xd-bao-cao-thi-cong, xd-nhat-ky-cong-trinh, xd-tien-do, xd-an-toan-lao-dong,
-                       xd-ho-so-phap-ly, xd-viec-hang-ngay, humanizer
-rules\AGENTS.md        quy tắc AI phải tuân theo
+skills\                41 skill:
+                       - Cốt lõi (13): xd-docx, xd-excel, xd-pdf, xd-pptx, xd-hinh-anh, xd-thu-vien-phap-ly,
+                         xd-bao-cao-thi-cong, xd-nhat-ky-cong-trinh, xd-tien-do, xd-an-toan-lao-dong,
+                         xd-ho-so-phap-ly, xd-viec-hang-ngay, humanizer
+                       - Bổ sung Nhóm A – TVGS/QA-QC/Thanh toán/Hợp đồng (16):
+                         xd-ke-hoach-kiem-tra-itp, xd-tham-tra-trinh-duyet, xd-phieu-lam-ro-rfi,
+                         xd-kiem-soat-ban-ve, xd-bien-ban-hop, xd-danh-muc-ton-tai,
+                         xd-ra-soat-thanh-toan, xd-soat-loi-du-toan, xd-bien-phap-thi-cong,
+                         xd-ra-soat-ke-hoach-ngan-han, xd-ho-so-ban-giao-hoan-thanh, xd-xu-ly-bao-hanh,
+                         xd-kiem-tra-boc-tach-khoi-luong, xd-thuyet-minh-phat-sinh, xd-cong-van-thong-bao,
+                         xd-phan-tich-cham-tien-do
+                       - Bổ sung Nhóm C – Đấu thầu/VE/Thiết kế/BIM (12):
+                         xd-so-sanh-bao-gia-thau-phu, xd-kiem-tra-do-nhay-nang-suat, xd-toi-uu-chi-phi-ve,
+                         xd-ra-soat-kha-nang-thi-cong, xd-nhiem-vu-thiet-ke, xd-chuong-trinh-hop-thiet-ke,
+                         xd-soat-duong-truyen-luc, xd-xu-ly-va-cham-mep, xd-trich-du-lieu-bim-ifc,
+                         xd-phuong-an-trinh-tu-thi-cong, xd-de-cuong-chi-dan-ky-thuat, xd-so-theo-doi-trinh-duyet
+rules\AGENTS.md        quy tắc AI phải tuân theo và bảng định tuyến 41 skill
 config\                bản mẫu hồ sơ người dùng, phiếu thông tin công trình
 data\                  danh mục văn bản pháp luật gợi ý, khung hồ sơ pháp lý
 scripts\cai_dat.py     script cài đặt
 ```
+
+*Ghi nguồn 28 skill bổ sung:* Việt hóa và điều chỉnh cho TVGS Việt Nam từ [Constructelligence (`constructelligence-lab/construction-agent-skills`)](https://github.com/constructelligence-lab/construction-agent-skills), giấy phép [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 Cập nhật skill Humanizer từ bản gốc `blader/humanizer`: `python scripts\cap_nhat_humanizer.py`.
