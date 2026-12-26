@@ -41,3 +41,16 @@ Trong `lib\core_engines\Skill_EXCEL\scripts\` của plugin (gọi bằng `python
 - `compare_excel.py`: đối chiếu hai file theo một cột khóa, tô màu dòng lệch (ví dụ khối lượng nhà thầu đề nghị so với khối lượng TVGS xác nhận).
 - `plot_charts.py`: vẽ biểu đồ cột ra ảnh `.png` để chèn vào báo cáo.
 - `recalc.py`: tính lại công thức và quét lỗi `#REF!`, `#DIV/0!`, `#VALUE!` (cần LibreOffice).
+
+## 4. Audit, dọn dữ liệu bẩn & checklist xây dựng
+
+Các script độc lập trong `scripts\` của skill này (không sửa file gốc, không cần LibreOffice):
+
+- `scripts\audit_excel.py "<file.xlsx>"`: quét lỗi công thức (`#REF!`, `#DIV/0!`...), phát hiện ô số cứng gõ đè cột công thức và vùng `SUM`/`SUBTOTAL` nghi thiếu dòng, xuất `*_audit.md`.
+- `scripts\clean_excel.py "<file.xlsx>"`: xóa khoảng trắng thừa, chuẩn hóa chuỗi ngày rõ ràng về `dd/mm/yyyy`, tô vàng nhạt dòng trùng lặp (không tự xóa), xuất `*_clean.xlsx` và `*_clean.md`.
+- `scripts\compare_excel.py "<file_cu.xlsx>" "<file_moi.xlsx>"`: đối chiếu giá trị từng ô ở các sheet chung và xuất báo cáo `diff_*.md` (dùng khi cần báo cáo `.md`; nếu cần tô màu dòng lệch theo cột khóa thì dùng bản trong `lib\core_engines\Skill_EXCEL\scripts\`).
+
+Tài liệu tham chiếu (chỉ mở khi cần để tiết kiệm token):
+
+- `references\00_Bo_8_Prompt_Excel_Chuan.md`: bộ 8 prompt Excel tối ưu tiếng Việt (theo thứ tự Audit → Dọn → Công thức → Phân tích → Hỏi đáp → Báo cáo → Dashboard → Tự động hóa).
+- `references\01_Checklist_Kiem_Soat_Excel_Xay_Dung.md`: checklist soát khối lượng bóc tách, đơn giá, hồ sơ thanh toán, đối chiếu chi phí Python và dự báo `EAC` (lọc từ `construction-agent-skills`, CC BY 4.0).

@@ -114,6 +114,11 @@ Nhờ AI ghi thì sau đó mở file Excel xem lại định dạng và nội du
 - `Đọc các file trong đầu vào và tóm tắt biên bản mới.`
 - `Quy định về nghiệm thu công việc thế nào? Trích điều khoản.` (chỉ trả lời được khi văn bản đã nạp vào thư viện)
 - `Soạn văn bản trả lời nhà thầu về việc ...`
+- Các nhóm skill mở rộng (cứ mô tả việc bằng lời thường, AI tự chọn đúng skill trong `41` skill của bộ `xd-core-engines`):
+  - **Chất lượng, kỹ thuật & hiện trường:** lập ITP (`xd-ke-hoach-kiem-tra-itp`), thẩm tra trình duyệt vật liệu/shop drawing (`xd-tham-tra-trinh-duyet`), sổ theo dõi trình duyệt (`xd-so-theo-doi-trinh-duyet`), soạn RFI (`xd-phieu-lam-ro-rfi`), kiểm soát phiên bản bản vẽ (`xd-kiem-soat-ban-ve`), biện pháp thi công (`xd-bien-phap-thi-cong`), danh mục tồn tại từ ảnh (`xd-danh-muc-ton-tai`), biên bản họp giao ban (`xd-bien-ban-hop`).
+  - **Tiến độ, bàn giao & bảo hành:** rà soát kế hoạch ngắn hạn 3–6 tuần (`xd-ra-soat-ke-hoach-ngan-han`), 3 phương án trình tự thi công (`xd-phuong-an-trinh-tu-thi-cong`), phân tích chậm tiến độ / EOT (`xd-phan-tich-cham-tien-do`), checklist bàn giao & O&M (`xd-ho-so-ban-giao-hoan-thanh`), xử lý lỗi bảo hành (`xd-xu-ly-bao-hanh`).
+  - **Thanh toán, dự toán & hợp đồng:** rà soát thanh toán đợt (`xd-ra-soat-thanh-toan`), soát lỗi dự toán/BOQ (`xd-soat-loi-du-toan`), checklist kiểm tra bóc tách khối lượng (`xd-kiem-tra-boc-tach-khoi-luong`), thuyết minh phát sinh (`xd-thuyet-minh-phat-sinh`), công văn thông báo hợp đồng (`xd-cong-van-thong-bao`), so sánh báo giá thầu phụ (`xd-so-sanh-bao-gia-thau-phu`), kiểm tra độ nhạy năng suất (`xd-kiem-tra-do-nhay-nang-suat`), tối ưu chi phí VE (`xd-toi-uu-chi-phi-ve`).
+  - **Thiết kế, phối hợp & BIM:** rà soát khả năng thi công (`xd-ra-soat-kha-nang-thi-cong`), tóm tắt nhiệm vụ thiết kế (`xd-nhiem-vu-thiet-ke`), chương trình họp thiết kế (`xd-chuong-trinh-hop-thiet-ke`), soát logic đường truyền lực (`xd-soat-duong-truyen-luc`), phân loại va chạm MEP (`xd-xu-ly-va-cham-mep`), trích xuất dữ liệu BIM `.ifc` (`xd-trich-du-lieu-bim-ifc`), đề cương chỉ dẫn kỹ thuật (`xd-de-cuong-chi-dan-ky-thuat`).
 
 ### Tiết kiệm chi phí
 

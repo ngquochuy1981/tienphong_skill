@@ -1,0 +1,8 @@
+item,description,scheduled_value,previous,this_period,stored,previous_certified,claimed_to_date
+1,"Chi phí chung và lán trại",42000,32000,10000,0,32000,42000
+2,"Phá dỡ và dọn dẹp mặt bằng",28000,28000,0,0,28000,28000
+3,"Vách thạch cao và trần",96000,52000,22000,14000,48000,88000
+4,"Cửa gỗ và phụ kiện",34000,12000,8000,9000,12000,31000
+5,"Thi công điện chiếu sáng",110000,60000,54000,0,60000,114000
+6,"Thiết bị vệ sinh và cấp thoát nước",72000,30000,18000,0,30000,48000
+7,"Sơn hoàn thiện",26000,6000,-2000,0,6000,4000

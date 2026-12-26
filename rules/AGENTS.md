@@ -62,6 +62,34 @@ TVGS-XayDung\cong-trinh\<ten-cong-trinh>\
 | Rà soát hồ sơ pháp lý, hồ sơ nghiệm thu – hoàn thành; văn bản trả lời, tờ trình | `xd-ho-so-phap-ly` |
 | Ảnh chụp, bản scan, ảnh hiện trường | `xd-hinh-anh` |
 | Thao tác sâu với từng định dạng | `xd-docx`, `xd-excel`, `xd-pdf`, `xd-pptx` |
+| Kế hoạch kiểm tra & thí nghiệm (ITP), điểm dừng H/W/R/S | `xd-ke-hoach-kiem-tra-itp` |
+| Thẩm tra hồ sơ trình duyệt vật liệu, thiết bị, shop drawing | `xd-tham-tra-trinh-duyet` |
+| Sổ theo dõi hồ sơ trình duyệt trích từ chỉ dẫn kỹ thuật | `xd-so-theo-doi-trinh-duyet` |
+| Soạn phiếu yêu cầu làm rõ kỹ thuật / thiết kế (RFI, TQ) | `xd-phieu-lam-ro-rfi` |
+| Kiểm soát phiên bản, mây sửa đổi và danh mục bản vẽ | `xd-kiem-soat-ban-ve` |
+| Lập biên bản họp giao ban & theo dõi đầu việc tồn đọng | `xd-bien-ban-hop` |
+| Lập danh mục tồn tại, khiếm khuyết (punch/snag list) từ ảnh | `xd-danh-muc-ton-tai` |
+| Soạn/rà soát biện pháp thi công (BPTC) | `xd-bien-phap-thi-cong` |
+| Rà soát ràng buộc kế hoạch thi công ngắn hạn 3–6 tuần | `xd-ra-soat-ke-hoach-ngan-han` |
+| So sánh 3 phương án phân kỳ / trình tự thi công | `xd-phuong-an-trinh-tu-thi-cong` |
+| Phân tích chậm tiến độ (TIA) / hồ sơ gia hạn (EOT) | `xd-phan-tich-cham-tien-do` |
+| Checklist hồ sơ hoàn thành, bàn giao & vận hành bảo trì (O&M) | `xd-ho-so-ban-giao-hoan-thanh` |
+| Xử lý thông báo lỗi, khiếu nại & bảo hành sau bàn giao | `xd-xu-ly-bao-hanh` |
+| Rà soát hồ sơ thanh toán, khối lượng đợt & tiền giữ lại | `xd-ra-soat-thanh-toan` |
+| Soát lỗi nội bộ dự toán / BOQ có đơn giá | `xd-soat-loi-du-toan` |
+| Checklist kiểm tra bóc tách khối lượng (BOQ / tiên lượng) | `xd-kiem-tra-boc-tach-khoi-luong` |
+| Thuyết minh hồ sơ phát sinh / thay đổi thiết kế & chi phí | `xd-thuyet-minh-phat-sinh` |
+| Soạn công văn thông báo theo hợp đồng, bảo lưu quyền | `xd-cong-van-thong-bao` |
+| So sánh báo giá & khoảng trống phạm vi nhà thầu phụ | `xd-so-sanh-bao-gia-thau-phu` |
+| Kiểm tra độ nhạy năng suất lao động (85% / 100% / 115%) | `xd-kiem-tra-do-nhay-nang-suat` |
+| Đề xuất, sàng lọc tối ưu chi phí – kỹ thuật giá trị (VE) | `xd-toi-uu-chi-phi-ve` |
+| Rà soát khả năng thi công của hồ sơ thiết kế | `xd-ra-soat-kha-nang-thi-cong` |
+| Tóm tắt nhiệm vụ thiết kế 1 trang từ ghi chú họp chủ đầu tư | `xd-nhiem-vu-thiet-ke` |
+| Lập chương trình họp rà soát thiết kế 60 phút | `xd-chuong-trinh-hop-thiet-ke` |
+| Soát logic đường truyền lực kết cấu (chỉ đặt câu hỏi) | `xd-soat-duong-truyen-luc` |
+| Phân loại, ưu tiên xử lý báo cáo va chạm MEP | `xd-xu-ly-va-cham-mep` |
+| Trích xuất dữ liệu BIM `.ifc` bằng Python (`IfcOpenShell`) | `xd-trich-du-lieu-bim-ifc` |
+| Lập đề cương chỉ dẫn kỹ thuật theo cấu trúc 3 phần | `xd-de-cuong-chi-dan-ky-thuat` |
 
 ## 5. Văn phong
 

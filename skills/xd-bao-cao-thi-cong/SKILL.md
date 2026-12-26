@@ -65,3 +65,23 @@ Với sự cố công trình hoặc tai nạn lao động, tra thư viện trư�
    ```
    Bảng khối lượng cần nộp dạng Excel: tách bảng ra file `.md` riêng rồi `md2xlsx`.
 5. Bàn giao kèm danh sách: các chỗ `[chưa có – cần bổ sung]`, số liệu lấy từ OCR cần kiểm, các nhận định cần kỹ sư xác nhận trước khi ký.
+
+## 5. Chuẩn hóa phụ lục NTCV, Hình ảnh và xuất HTML
+
+1. **Đối chiếu `PL04_NTCV` với `PL05_Hình ảnh` (báo cáo tuần và báo cáo tháng):**
+   - Rà toàn bộ các hạng mục có nghiệm thu trong `PL04_NTCV`; hạng mục/công tác nào có ảnh phù hợp trong kho ảnh dự án phải bổ sung đầy đủ vào `PL05_Hình ảnh` (không bỏ sót hạng mục). Hạng mục chưa có ảnh trong kho thì báo rõ cho người dùng khi bàn giao.
+2. **Chú thích ảnh trong `PL05_Hình ảnh`:**
+   - Chỉ ghi nội dung chú thích công tác/hạng mục; **không ghi tiền tố `Tuần 1:`, `Tuần 2:`, `Tuần 3:`...** trước chú thích (nhất là trong báo cáo tháng).
+3. **Chuẩn hóa tên hạng mục trong `PL04_NTCV`:**
+   - Bỏ hậu tố phân đợt nội bộ ở cuối tên hạng mục (ví dụ `(Đợt 1)`) và phần chi tiết thừa sau dấu `/` (ví dụ `/Cọc BTCT 25x25cm`), trừ khi chủ đầu tư yêu cầu giữ nguyên.
+4. **Bảo toàn ảnh `richData` và xuất HTML trọn bộ:**
+   - Khi file Excel phụ lục có ảnh Place-in-Cell (`xl/richData/`), sửa/bổ sung bằng Excel COM để không làm mất ảnh cũ.
+   - Khi xuất HTML cho phụ lục Excel: xuất **trọn bộ tất cả các sheet** (thanh chuyển tab từng phụ lục + chế độ `Xem tất cả` khi in), nhúng ảnh base64 đầy đủ (gồm cả `richData` và ảnh nổi `Shape`).
+5. **Gộp công tác trùng lặp trong `PL04_NTCV`:**
+   - Với các công tác trùng cặp `(Nội dung công việc nghiệm thu, Hạng mục)` trong cùng kỳ: chỉ giữ **1 dòng**, gộp cột ngày nghiệm thu thành khoảng `dd/mm/yyyy - dd/mm/yyyy` (từ ngày sớm nhất đến ngày muộn nhất).
+6. **Quy tắc viết mục 3.1a trong báo cáo Word (`.docx`):**
+   - Không ghi số lượng công tác cụ thể (`tổng cộng <N> công tác` → thay bằng `các công tác nghiệm thu`) và **không đưa các số liệu thống kê `%` hay phân lớp (`3/7 lớp`, `40%`, `100%`...)** vào phần lời văn mục 3.1a (số liệu chi tiết xem ở `PL02`/`PL04`).
+   - **Giữ nguyên số lượng hạng mục triển khai** (ví dụ `thuộc cả 9 hạng mục`, `thuộc 7 hạng mục`) và chau chuốt câu từ mạch lạc, tự nhiên.
+   - Kiểm tra số hiệu báo cáo trên Word và Excel khớp năm/mã dự án (không để sót số hiệu cũ từ mẫu khác như `/2025/NCV/`).
+7. **Lệnh chuẩn hóa & xuất HTML tự động:**
+   - Chạy `py -3 -m core_engines chuan-hoa-bao-cao "<thư mục báo cáo>" --xuat-html` (mặc định chuẩn hóa tất cả `.docx`/`.xlsx` nhưng **chỉ xuất HTML cho báo cáo tháng**; thêm `--gom-tuan` nếu cần xuất thêm HTML trong thư mục `Báo cáo tuần`, hoặc `--chi-kiem-tra` nếu chỉ muốn rà lỗi trước khi sửa).

@@ -36,4 +36,17 @@ File `.md` thu được gồm: đường dẫn ảnh gốc, kích thước, th�
 
 ## 3. Chèn ảnh vào báo cáo
 
-Trong file Markdown của báo cáo viết `![Chú thích](đường_dẫn_ảnh)`; các ảnh liền nhau tự xếp lưới 2 cột. Chú thích theo dạng "Hình 3: Lắp dựng cốt thép cột trục A–B tầng 4 (12/11/2026)". Mỗi báo cáo chỉ chọn ảnh minh chứng cho nội dung đã viết; ảnh an toàn lao động có người rõ mặt chỉ dùng trong hồ sơ nội bộ của công trình.
+Trong file Markdown của báo cáo viết `![Chú thích](đường_dẫn_ảnh)`; các ảnh liền nhau tự xếp lưới 2 cột. Chú thích chỉ ghi nội dung công việc theo `PL02` (không ghi tiền tố `Hình X:`, không kèm ngày hoặc thông số file). Mỗi báo cáo chỉ chọn ảnh minh chứng cho nội dung đã viết; ảnh an toàn lao động có người rõ mặt chỉ dùng trong hồ sơ nội bộ của công trình.
+
+## 4. Lập chỉ mục nhanh không OCR và dán ảnh vào mẫu Excel (`PL05`)
+
+Khi thư mục ảnh hiện trường có hàng trăm file và không cần OCR chữ:
+
+```bat
+python -m core_engines duyet-anh "<thư mục ảnh>" "<file_excel_mẫu>"
+python -m core_engines anh-bao-cao "<thư mục ảnh>" "<file_excel_mẫu>" [--nhan "<nhan.json>"] [--nhom "<từ khóa>"] [--toi-da 8]
+python -m core_engines kho-chu-thich [--nhap "<kho_chu_thich.json>"]
+```
+
+- `duyet-anh`: quét nhanh toàn bộ thư mục ảnh (không chạy Tesseract OCR), lưu chỉ mục vào bộ nhớ đệm (`TVGS-XayDung\cache\`) và xuất trang HTML duyệt/sửa chú thích ảnh (`_DuyetAnh.html`), kèm danh sách chọn nhanh từ `PL02` và kho chú thích dùng chung (`kho_chu_thich.json`).
+- `anh-bao-cao`: luôn xuất file `.html` trung gian trước, sau đó chép file Excel mẫu sang bản `_V1`, `_V2`… ngay bên cạnh, dán ảnh full ô (`TwoCellAnchor`) vào sheet `PL05_Hình ảnh`, ghi nhận MD5 ảnh đã dùng (`anh_da_dung.json`) để không trùng lặp giữa các kỳ báo cáo, cập nhật chú thích mới vào `kho_chu_thich.json`, và tự động dọn các phiên bản cũ hơn (chỉ giữ bản gốc và 2 phiên bản `_V*` cuối).

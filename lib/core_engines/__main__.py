@@ -193,6 +193,31 @@ def _lenh_nhatky(a: argparse.Namespace) -> None:
         print(f"Đã tạo: {tep}")
 
 
+def _lenh_thoitiet(a: argparse.Namespace) -> None:
+    from .thoi_tiet import dinh_dang_markdown, lenh_thoi_tiet
+
+    kq, kq_excel = lenh_thoi_tiet(
+        cong_trinh=a.cong_trinh,
+        dia_chi=a.dia_chi,
+        tu=a.tu,
+        den=a.den,
+        dien_excel=a.dien_excel,
+        tep_excel=a.excel,
+        ghi_de=a.ghi_de,
+    )
+    if a.format == "json":
+        xuat = {
+            **kq,
+            "ngay": {f"{k:%d/%m/%Y}": v for k, v in sorted(kq["ngay"].items())},
+        }
+        print(json.dumps(xuat, ensure_ascii=False, indent=2))
+    else:
+        print(dinh_dang_markdown(kq))
+    if kq_excel is not None:
+        so_ngay, so_o = kq_excel
+        print(f"\nĐã điền Excel nhật ký: {so_ngay} ngày ({so_o} ô).")
+
+
 def _lenh_homnay(a: argparse.Namespace) -> None:
     from .hom_nay import ra_soat
 
@@ -223,6 +248,87 @@ def _lenh_kiem_tra(a: argparse.Namespace) -> None:
     xuat_pdf = "Microsoft Word" if word is not None else ("LibreOffice" if tim_soffice() else None)
     print(f"  [{'OK' if xuat_pdf else 'LƯU Ý'}] Xuất PDF: {xuat_pdf or 'không có Word/LibreOffice – md2pdf sẽ tự dựng PDF (trình bày đơn giản hơn)'}")
     print(f"Thư mục dữ liệu: {khoi_tao_du_lieu()}")
+
+
+def _lenh_anh_bao_cao(a: argparse.Namespace) -> None:
+    from .anh_hien_truong import (
+        _ten_ky_bao_cao,
+        anh_da_dung_o_ky_khac,
+        cap_nhat_kho_chu_thich,
+        chon_anh_demo,
+        dan_anh_vao_pl05,
+        doc_anh_da_dung,
+        doc_cong_viec_pl02,
+        don_phien_ban_cu,
+        ghi_nhan_anh_da_dung,
+        nap_nhan_tu_json,
+        phien_ban_tiep_theo,
+        quet_thu_muc_anh,
+        xuat_html_anh,
+    )
+
+    ky_bao_cao = _ten_ky_bao_cao(a.excel_mau)
+    ds_cv = doc_cong_viec_pl02(a.excel_mau)
+
+    if a.nhan:
+        ds_anh, ds_chon = nap_nhan_tu_json(a.thu_muc_anh, a.nhan, ds_cong_viec=ds_cv)
+        print(f"Đã nạp nhãn vào bộ nhớ đệm ({len(ds_anh)} ảnh), đã chọn {len(ds_chon)} ảnh.")
+        if ds_chon:
+            kho_da_dung = doc_anh_da_dung()
+            hop_le = []
+            for item in ds_chon:
+                trung = anh_da_dung_o_ky_khac(item, ky_bao_cao, kho_da_dung)
+                if trung:
+                    print(f"[BỎ QUA TRÙNG KỲ] {item.get('ten_file')} đã dùng ở: {', '.join(trung)}")
+                else:
+                    hop_le.append(item)
+            ds_chon = hop_le
+        if not ds_chon:
+            ds_chon = chon_anh_demo(ds_anh, ds_cv, nhom=a.nhom, toi_da=a.toi_da, ky_bao_cao=ky_bao_cao)
+    else:
+        ds_anh, tep_cache = quet_thu_muc_anh(a.thu_muc_anh, luu_bo_nho=True, lam_lai=a.lam_lai)
+        print(f"Đã lập chỉ mục (không OCR): {len(ds_anh)} ảnh -> bộ nhớ đệm: {tep_cache}")
+        ds_chon = chon_anh_demo(ds_anh, ds_cv, nhom=a.nhom, toi_da=a.toi_da, ky_bao_cao=ky_bao_cao)
+
+    if not ds_chon:
+        raise ValueError("Không có ảnh mới nào (chưa dùng ở kỳ trước) khớp điều kiện lọc.")
+
+    cap_nhat_kho_chu_thich(ds_chon, ds_cv)
+    goc_phien_ban = phien_ban_tiep_theo(a.excel_mau)
+    tep_html = Path(f"{goc_phien_ban}.html")
+    xuat_html_anh(ds_chon, tep_html, ds_cong_viec=ds_cv, tong_anh_bo_nho=len(ds_anh))
+    print(f"Đã xuất HTML trung gian: {tep_html}")
+
+    if not a.chi_html:
+        tep_xlsx = Path(f"{goc_phien_ban}.xlsx")
+        dan_anh_vao_pl05(a.excel_mau, ds_chon, tep_xlsx)
+        ghi_nhan_anh_da_dung(ds_chon, a.excel_mau)
+        print(f"Đã dán {len(ds_chon)} ảnh vào PL05: {tep_xlsx}")
+
+    da_xoa = don_phien_ban_cu(a.excel_mau, giu_lai=2)
+    if da_xoa:
+        print("Đã dọn phiên bản cũ:", ", ".join(p.name for p in da_xoa))
+
+
+def _lenh_duyet_anh(a: argparse.Namespace) -> None:
+    from .anh_hien_truong import _ten_ky_bao_cao, doc_cong_viec_pl02, quet_thu_muc_anh, xuat_html_duyet_nhan
+
+    ds_anh, _ = quet_thu_muc_anh(a.thu_muc_anh, luu_bo_nho=True, lam_lai=a.lam_lai)
+    ds_cv = doc_cong_viec_pl02(a.excel_mau)
+    mau = Path(a.excel_mau).resolve()
+    tep_html = Path(a.out) if a.out else mau.parent / f"{mau.stem}_DuyetAnh.html"
+    xuat_html_duyet_nhan(ds_anh, ds_cv, tep_html, ky_bao_cao=_ten_ky_bao_cao(a.excel_mau))
+    print(f"Đã xuất trang duyệt & gắn nhãn ({len(ds_anh)} ảnh): {tep_html}")
+
+
+def _lenh_kho_chu_thich(a: argparse.Namespace) -> None:
+    from .anh_hien_truong import nhap_kho_chu_thich_tu_json, xuat_html_kho_chu_thich
+
+    if a.nhap:
+        so = nhap_kho_chu_thich_tu_json(a.nhap)
+        print(f"Đã cập nhật kho chú thích dùng chung ({so} mục).")
+    tep = xuat_html_kho_chu_thich(a.out)
+    print(f"Đã xuất trang quản lý kho chú thích: {tep}")
 
 
 def main() -> None:
@@ -317,10 +423,43 @@ def main() -> None:
     s.add_argument("--vsmt", choices=["Tốt", "Trung bình", "Xấu"], help="đánh dấu VSMT cho các ngày Excel để trống")
     s.set_defaults(ham=_lenh_nhatky)
 
+    s = sub.add_parser("thoitiet", help="Lấy thời tiết 3 buổi (Open-Meteo) theo địa chỉ công trình")
+    s.add_argument("cong_trinh", nargs="?", help="thư mục công trình (đọc dia_diem/toa_do trong thong_tin_cong_trinh.yaml)")
+    s.add_argument("--dia-chi", help="địa chỉ khu vực thi công (dùng thay hoặc khi chưa có thư mục công trình)")
+    s.add_argument("--tu", help="từ ngày dd/mm/yyyy (mặc định: hôm nay)")
+    s.add_argument("--den", help="đến ngày dd/mm/yyyy (mặc định: bằng --tu)")
+    s.add_argument("--dien-excel", action="store_true", help="tự điền vào các ô trống Sáng/Chiều/Tối và NĐ trong Excel nhật ký")
+    s.add_argument("--excel", help="chỉ định file Excel nhật ký cụ thể (tự bật --dien-excel)")
+    s.add_argument("--ghi-de", action="store_true", help="ghi đè cả ô thời tiết đã có dữ liệu trong Excel")
+    s.add_argument("--format", choices=["md", "json"], default="md")
+    s.set_defaults(ham=_lenh_thoitiet)
+
     s = sub.add_parser("homnay", help="Việc còn thiếu: nhật ký, báo cáo tuần, lịch nghiệm thu 3 ngày tới")
     s.add_argument("cong_trinh", nargs="?", help="thư mục công trình (bỏ trống = tất cả)")
     s.add_argument("--ngay", help="xem như hôm nay là ngày dd/mm/yyyy")
     s.set_defaults(ham=_lenh_homnay)
+
+    s = sub.add_parser("anh-bao-cao", help="Quét nhanh ảnh hiện trường (không OCR), xuất HTML trung gian và dán vào PL05 Excel")
+    s.add_argument("thu_muc_anh", help="Thư mục chứa ảnh hiện trường")
+    s.add_argument("excel_mau", help="File Excel phụ lục mẫu có PL02 và PL05")
+    s.add_argument("--nhom", help="Lọc theo tên thư mục con (vd: 'Nạo vét bùn', 'Nhà tập đa năng')")
+    s.add_argument("--toi-da", type=int, default=8, help="Số ảnh tối đa chèn vào báo cáo (0 = tất cả, mặc định 8)")
+    s.add_argument("--nhan", help="File JSON nhãn đã duyệt từ trang DuyetAnh.html")
+    s.add_argument("--lam-lai", action="store_true", help="Quét lại thư mục ảnh, bỏ qua bộ nhớ đệm")
+    s.add_argument("--chi-html", action="store_true", help="Chỉ xuất file HTML trung gian, chưa xuất Excel")
+    s.set_defaults(ham=_lenh_anh_bao_cao)
+
+    s = sub.add_parser("duyet-anh", help="Xuất trang HTML tương tác để duyệt và gắn nhãn công việc PL02 cho toàn bộ ảnh")
+    s.add_argument("thu_muc_anh", help="Thư mục chứa ảnh hiện trường")
+    s.add_argument("excel_mau", help="File Excel phụ lục mẫu có PL02")
+    s.add_argument("--out", help="Đường dẫn file HTML đầu ra")
+    s.add_argument("--lam-lai", action="store_true", help="Quét lại thư mục ảnh, bỏ qua bộ nhớ đệm")
+    s.set_defaults(ham=_lenh_duyet_anh)
+
+    s = sub.add_parser("kho-chu-thich", help="Xuất trang HTML quản lý kho chú thích dùng chung (hoặc nạp từ JSON)")
+    s.add_argument("--nhap", help="Nạp/ghi đè kho chú thích từ file JSON đã chỉnh")
+    s.add_argument("--out", help="Đường dẫn file HTML đầu ra")
+    s.set_defaults(ham=_lenh_kho_chu_thich)
 
     s = sub.add_parser("kiem-tra", help="Kiểm tra cài đặt và tạo thư mục dữ liệu")
     s.set_defaults(ham=_lenh_kiem_tra)
