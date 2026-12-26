@@ -21,6 +21,7 @@ python -m core_engines nhatky "<thư mục công trình>" --tu 01/06/2026 --den 
 - Ô ATLĐ/VSMT: người dùng chọn để trống khi Excel không có cột `ATLĐ`, `VSMT`. Chỉ dùng `--atld … --vsmt …` khi người dùng yêu cầu; AI không tự chọn.
 - Mỗi ngày tối đa 2 trang: ngày dài được phép sang trang 2; ngày ước tính vượt 2 trang thì lệnh tự giảm cỡ chữ nội dung xuống 10 pt và ghi vào file cần bổ sung để người dùng mở bản in kiểm tra.
 - Người dùng muốn thêm, sửa nội dung một ngày: sửa dòng tương ứng trong Excel rồi chạy lại lệnh, không sửa thẳng file Word.
+- Nếu các cột thời tiết (`Sáng`, `NĐ sáng`, `Chiều`, `NĐ chiều`, `Tối`, `NĐ tối`) còn trống, có thể chạy lệnh `thoitiet --dien-excel` (mục 2A) để tự điền theo địa chỉ dự án trước khi xuất Word.
 
 ## 1. Nguyên tắc
 
@@ -36,7 +37,7 @@ Hỏi (hoặc lấy từ dữ liệu người dùng gửi) những mục còn th
 ```markdown
 ## Ngày 12/11/2026 (Thứ Năm)
 
-- **Thời tiết**: sáng nắng, chiều mưa rào từ 15h00 đến 16h00
+- **Thời tiết**: sáng nắng nhẹ (25–28°C), chiều mưa nhỏ (15h–16h) (26–29°C), tối ít mây (24–26°C) *(tham khảo Open-Meteo khu vực)*
 - **Nhân lực nhà thầu**: 42 người (cốp pha 12, cốt thép 15, bê tông 10, điện nước 5)
 - **Thiết bị chính**: cẩu tháp 01, bơm bê tông 01, máy trộn 02
 
@@ -59,6 +60,30 @@ Người ghi: Nguyễn Tiên Phong – Tư vấn giám sát
 - Ảnh trong ngày: phân loại theo skill `xd-hinh-anh`, dẫn tên file ảnh vào đúng mục.
 
 Lưu mỗi tháng một file `03-ket-qua-md\nhat-ky\YYYY-MM_nhat-ky-giam-sat.md`, ngày mới nối xuống cuối file.
+
+## 2A. Tự động lấy thời tiết theo địa chỉ dự án
+
+Khi người dùng chưa nhập thời tiết (hoặc cần cập nhật hàng loạt cho nhiều ngày):
+
+1. Đọc `cong_trinh.dia_diem` (hoặc `cong_trinh.toa_do` nếu đã có, hỗ trợ cả dạng thập phân `lat, lon` và DMS như `16°04'35.8"N 108°09'30.9"E`) trong `00-thong-tin\thong_tin_cong_trinh.yaml`. Nếu cả hai đều trống thì hỏi địa chỉ hoặc tọa độ khu vực thi công.
+2. Chạy lệnh lấy thời tiết từ Open-Meteo (hỗ trợ cả ngày hiện tại lẫn dữ liệu lịch sử theo giờ):
+   ```bat
+   :: Lấy thời tiết 1 ngày hoặc nhiều ngày để điền khung Markdown
+   python -m core_engines thoitiet "<thư mục công trình>" --tu 01/12/2026 --den 07/12/2026
+
+   :: Hoặc truyền trực tiếp địa chỉ / tọa độ khi chưa có thư mục công trình
+   python -m core_engines thoitiet --dia-chi "Đà Nẵng" --toa-do "16°04'35.8\"N 108°09'30.9\"E" --tu 07/12/2026
+
+   :: Tự điền vào các ô trống (Sáng, NĐ sáng, Chiều, NĐ chiều, Tối, NĐ tối) trong Excel nhật ký
+   python -m core_engines thoitiet "<thư mục công trình>" --tu 01/12/2026 --den 07/12/2026 --dien-excel
+
+   :: Xuất bảng tổng hợp thời tiết độc lập dạng HTML (có thanh tra cứu ngày & nút in A4)
+   python -m core_engines thoitiet --dia-chi "Đà Nẵng" --toa-do "16°04'35.8\"N 108°09'30.9\"E" --tu 07/12/2026 --den 16/12/2026 --format html --out "thoi-tiet.html"
+   ```
+3. Quy ước mặc định: chia 3 buổi **Sáng (06h–11h)**, **Chiều (12h–17h)**, **Tối (18h–23h)**; nhiệt độ ghi dạng khoảng (ví dụ `24–29°C`).
+4. Nguyên tắc đối chiếu:
+   - Không ghi đè dữ liệu thời tiết mà kỹ sư đã ghi nhận trực tiếp tại công trường (chỉ dùng `--ghi-de` khi người dùng yêu cầu).
+   - Dữ liệu từ Open-Meteo là số liệu khí tượng khu vực; khi bàn giao bản thảo cần nhắc kỹ sư xác nhận lại nếu công trường có mưa cục bộ hoặc ảnh hưởng đến việc ngừng thi công.
 
 ## 3. Số hóa nhật ký viết tay hoặc ảnh chụp trang nhật ký
 
